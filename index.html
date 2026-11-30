@@ -1,0 +1,3246 @@
+<!DOCTYPE html>
+<html lang="fr" class="h-full">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Carte interactive des tournois One Piece Card Game (Bandai TCG+ &amp; Régionaux Championship 26-27) autour de toi et dans le monde." />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <meta name="theme-color" content="#dc2626" />
+    <title>OP TCG+ Map — Tournois One Piece Card Game &amp; Régionaux</title>
+
+    <!-- Police Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+    <!-- Icônes Font Awesome 6 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+
+    <!-- Leaflet 1.9.4 + MarkerCluster 1.5.3 CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" crossorigin="anonymous" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" crossorigin="anonymous" />
+
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif']
+                    }
+                }
+            }
+        };
+    </script>
+
+    <style>
+        html, body {
+            height: 100%;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+        }
+
+        #map {
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            background: #e2e8f0;
+        }
+
+        .dark #map {
+            background: #0f172a;
+        }
+
+        /* Barres de défilement verticales discrètes */
+        .custom-scroll::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.45);
+            border-radius: 9999px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb:hover {
+            background: rgba(100, 116, 139, 0.75);
+        }
+
+        /* Curseur glissant fluide (5 km à 500 km) */
+        .op-range-slider {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 8px;
+            border-radius: 9999px;
+            background: linear-gradient(
+                to right,
+                #2563eb 0%,
+                #2563eb var(--slider-pct, 11.11%),
+                #cbd5e1 var(--slider-pct, 11.11%),
+                #cbd5e1 100%
+            );
+            outline: none;
+            cursor: pointer;
+        }
+
+        .dark .op-range-slider {
+            background: linear-gradient(
+                to right,
+                #3b82f6 0%,
+                #3b82f6 var(--slider-pct, 11.11%),
+                #334155 var(--slider-pct, 11.11%),
+                #334155 100%
+            );
+        }
+
+        .op-range-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 9999px;
+            background: #2563eb;
+            border: 3px solid #ffffff;
+            box-shadow: 0 2px 8px rgba(37, 99, 235, 0.55), 0 1px 3px rgba(0, 0, 0, 0.3);
+            cursor: grab;
+            transition: transform 0.12s ease, box-shadow 0.12s ease;
+        }
+
+        .op-range-slider::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+            box-shadow: 0 0 0 5px rgba(37, 99, 235, 0.2), 0 3px 10px rgba(37, 99, 235, 0.65);
+        }
+
+        .op-range-slider:active::-webkit-slider-thumb {
+            cursor: grabbing;
+            transform: scale(1.22);
+        }
+
+        .op-range-slider::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            border-radius: 9999px;
+            background: #2563eb;
+            border: 3px solid #ffffff;
+            box-shadow: 0 2px 8px rgba(37, 99, 235, 0.55);
+            cursor: grab;
+            transition: transform 0.12s ease;
+        }
+
+        /* Point bleu central (Position recherchée active) */
+        @keyframes radarPulse {
+            0% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.65); }
+            70% { box-shadow: 0 0 0 16px rgba(37, 99, 235, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0); }
+        }
+
+        .origin-radar-dot {
+            width: 18px;
+            height: 18px;
+            border-radius: 9999px;
+            background: #2563eb;
+            border: 3px solid #ffffff;
+            animation: radarPulse 2.2s infinite;
+        }
+
+        /* Pin bleu de prévisualisation au centre de la carte lors du déplacement */
+        .center-search-pin {
+            position: relative;
+            width: 38px;
+            height: 46px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start;
+            pointer-events: none;
+        }
+
+        .center-search-pin-body {
+            width: 34px;
+            height: 34px;
+            border-radius: 9999px 9999px 9999px 4px;
+            transform: rotate(-45deg);
+            background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+            border: 2.5px solid #ffffff;
+            box-shadow: 0 8px 18px rgba(29, 78, 216, 0.5);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .center-search-pin-icon {
+            transform: rotate(45deg);
+            color: #ffffff;
+            font-size: 13px;
+        }
+
+        .center-search-pin-shadow {
+            width: 12px;
+            height: 5px;
+            margin-top: 4px;
+            border-radius: 9999px;
+            background: rgba(15, 23, 42, 0.35);
+            filter: blur(1px);
+        }
+
+        /* Épingles Boutiques Locales TCG+ (36x36 px Rouge ou Doré avec fa-store) */
+        .store-pin-wrapper {
+            position: relative;
+            width: 36px;
+            height: 36px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        .store-pin-wrapper:hover,
+        .store-pin-wrapper.is-selected {
+            transform: scale(1.18) translateY(-3px);
+        }
+
+        .store-pin-body {
+            width: 34px;
+            height: 34px;
+            border-radius: 9999px 9999px 9999px 4px;
+            transform: rotate(-45deg);
+            background: linear-gradient(135deg, #ef4444 0%, #b91c1c 100%);
+            border: 2.5px solid #ffffff;
+            box-shadow: 0 6px 14px rgba(185, 28, 28, 0.45);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .store-pin-wrapper.is-selected .store-pin-body {
+            background: linear-gradient(135deg, #dc2626 0%, #7f1d1d 100%);
+            box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.35), 0 8px 18px rgba(127, 29, 29, 0.6);
+        }
+
+        /* Boutique accueillant un tournoi important (Store Treasure Cup / Store Championship / Spécial) */
+        .store-pin-wrapper.is-featured .store-pin-body {
+            background: linear-gradient(135deg, #fde047 0%, #f59e0b 60%, #b45309 100%);
+            border-color: #fffbeb;
+            box-shadow: 0 6px 16px rgba(180, 83, 9, 0.5), 0 0 10px rgba(251, 191, 36, 0.55);
+        }
+
+        .store-pin-wrapper.is-featured .store-pin-icon {
+            color: #451a03;
+        }
+
+        .store-pin-wrapper.is-featured.is-selected .store-pin-body {
+            box-shadow: 0 0 0 4px rgba(251, 191, 36, 0.45), 0 8px 20px rgba(120, 53, 15, 0.7);
+        }
+
+        .store-pin-icon {
+            transform: rotate(45deg);
+            color: #ffffff;
+            font-size: 13px;
+        }
+
+        /* Épingles Régionaux Officiels (48x48 px Doré Grand Format + Halo) */
+        @keyframes goldHaloPulse {
+            0% {
+                transform: scale(0.92);
+                opacity: 0.75;
+            }
+            70% {
+                transform: scale(1.32);
+                opacity: 0;
+            }
+            100% {
+                transform: scale(1.32);
+                opacity: 0;
+            }
+        }
+
+        .regional-pin-wrapper {
+            position: relative;
+            width: 48px;
+            height: 48px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        .regional-pin-wrapper:hover,
+        .regional-pin-wrapper.is-selected {
+            transform: scale(1.18) translateY(-4px);
+        }
+
+        .regional-pin-halo {
+            position: absolute;
+            inset: 2px;
+            border-radius: 9999px;
+            background: radial-gradient(circle, rgba(251, 191, 36, 0.75) 0%, rgba(245, 158, 11, 0) 72%);
+            animation: goldHaloPulse 2.4s infinite ease-out;
+            pointer-events: none;
+        }
+
+        .regional-pin-body {
+            position: relative;
+            width: 44px;
+            height: 44px;
+            border-radius: 9999px 9999px 9999px 6px;
+            transform: rotate(-45deg);
+            background: linear-gradient(135deg, #fde047 0%, #f59e0b 55%, #b45309 100%);
+            border: 3px solid #fffbeb;
+            box-shadow: 0 8px 20px rgba(180, 83, 9, 0.55), 0 0 12px rgba(251, 191, 36, 0.65);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .regional-pin-wrapper.is-selected .regional-pin-body {
+            box-shadow: 0 0 0 5px rgba(251, 191, 36, 0.48), 0 10px 24px rgba(180, 83, 9, 0.75);
+        }
+
+        .regional-pin-icon {
+            transform: rotate(45deg);
+            color: #451a03;
+            font-size: 18px;
+            filter: drop-shadow(0 1px 1px rgba(255, 255, 255, 0.5));
+        }
+
+        /* Bulles de regroupement : affiche uniquement le nombre de boutiques */
+        .op-cluster-bubble {
+            width: 40px;
+            height: 40px;
+            border-radius: 9999px;
+            background: linear-gradient(135deg, #dc2626 0%, #991b1b 100%);
+            border: 3px solid #ffffff;
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 6px 16px rgba(153, 27, 27, 0.5);
+            line-height: 1;
+        }
+
+        .op-cluster-bubble.is-featured-cluster {
+            background: linear-gradient(135deg, #fde047 0%, #f59e0b 60%, #b45309 100%);
+            border-color: #fffbeb;
+            color: #451a03;
+            box-shadow: 0 6px 18px rgba(180, 83, 9, 0.55), 0 0 12px rgba(251, 191, 36, 0.65);
+        }
+
+        .op-cluster-bubble span {
+            font-size: 13px;
+            font-weight: 900;
+            letter-spacing: -0.02em;
+        }
+
+        /* Masquer les contrôles zoom natifs Leaflet */
+        .leaflet-control-zoom {
+            display: none !important;
+        }
+    </style>
+</head>
+<body class="h-full bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 antialiased select-none sm:select-auto">
+
+    <div class="relative w-full h-full flex overflow-hidden">
+
+        <!-- ===================================================================== -->
+        <!-- PANNEAU LATÉRAL GAUCHE FAÇON GOOGLE MAPS (PLIABLE & RESPONSIVE)       -->
+        <!-- ===================================================================== -->
+        <aside
+            id="sidebarPanel"
+            class="relative z-30 w-full sm:w-[420px] md:w-[440px] max-w-full h-full bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col shrink-0 transition-all duration-300"
+        >
+            <!-- En-tête de l'application -->
+            <header class="px-4 pt-3.5 pb-2.5 border-b border-slate-200/80 dark:border-slate-800 space-y-2.5 shrink-0">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-red-600 via-red-700 to-amber-500 text-white flex items-center justify-center shadow-md shrink-0">
+                            <i class="fa-solid fa-compass text-base"></i>
+                        </div>
+                        <div class="flex items-baseline flex-wrap gap-x-2 gap-y-0.5 min-w-0">
+                            <h1 class="text-base font-black tracking-tight text-slate-900 dark:text-white shrink-0">OP TCG+ Map</h1>
+                            <span id="dbStatusBadge" class="text-xs font-extrabold text-red-600 dark:text-red-400 shrink-0">
+                                hors ligne
+                            </span>
+                            <span id="lastUpdateText" class="hidden text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate"></span>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button
+                            id="collapseSidebarMobileBtn"
+                            type="button"
+                            title="Voir la carte plein écran"
+                            class="sm:hidden w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center"
+                        >
+                            <i class="fa-solid fa-map"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Onglets des 3 Modes de Navigation -->
+                <div class="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700/70">
+                    <button
+                        id="tabModeAround"
+                        type="button"
+                        class="flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-extrabold transition-all"
+                    >
+                        <i class="fa-solid fa-location-crosshairs"></i>
+                        <span class="truncate">Autour</span>
+                    </button>
+                    <button
+                        id="tabModeCountry"
+                        type="button"
+                        class="flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-bold transition-all"
+                    >
+                        <i class="fa-solid fa-earth-americas"></i>
+                        <span class="truncate">Par Pays</span>
+                    </button>
+                    <button
+                        id="tabModeRegionals"
+                        type="button"
+                        class="flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-extrabold transition-all"
+                    >
+                        <i class="fa-solid fa-crown"></i>
+                        <span class="truncate">Régionaux</span>
+                    </button>
+                </div>
+
+                <!-- ============================================================= -->
+                <!-- PANNEAU MODE 1 : AUTOUR D'UN LIEU (GPS / ADRESSE + SLIDER)    -->
+                <!-- ============================================================= -->
+                <div id="panelModeAround" class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/90 dark:border-slate-700/80 space-y-2.5">
+                    <!-- Barre d'adresse + bouton GPS -->
+                    <div class="relative flex items-center gap-1.5">
+                        <div class="relative flex-1">
+                            <i class="fa-solid fa-magnifying-glass-location absolute left-3 top-1/2 -translate-y-1/2 text-xs text-blue-600 dark:text-blue-400"></i>
+                            <input
+                                id="addressInput"
+                                type="text"
+                                autocomplete="off"
+                                value="Montréal, Québec, Canada"
+                                placeholder="Ville, adresse ou code postal..."
+                                class="w-full pl-8 pr-7 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 focus:border-blue-500 focus:outline-none shadow-sm"
+                            />
+                            <button
+                                id="clearAddressBtn"
+                                type="button"
+                                title="Effacer l'adresse"
+                                class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs"
+                            >
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+
+                            <!-- Liste déroulante d'autocomplétion Photon -->
+                            <div
+                                id="photonSuggestions"
+                                class="hidden absolute left-0 right-0 top-full mt-1 z-50 bg-white dark:bg-slate-900 rounded-xl shadow-xl border border-slate-200 dark:border-slate-700 overflow-hidden divide-y divide-slate-100 dark:divide-slate-800"
+                            ></div>
+                        </div>
+
+                        <button
+                            id="gpsLocateBtn"
+                            type="button"
+                            title="Utiliser ma position GPS actuelle"
+                            class="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-all active:scale-95"
+                        >
+                            <i class="fa-solid fa-location-arrow"></i>
+                            <span class="hidden sm:inline">GPS</span>
+                        </button>
+                    </div>
+
+                    <!-- CURSEUR GLISSANT FLUIDE (5 km à 500 km) + CHAMP NUMÉRIQUE -->
+                    <div class="pt-0.5 space-y-1.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <label for="aroundRangeSlider" class="text-[11px] font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                                <i class="fa-solid fa-bullseye text-blue-600 dark:text-blue-400"></i>
+                                <span>Taille du rayon :</span>
+                            </label>
+                            <div class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white dark:bg-slate-900 border border-blue-300 dark:border-blue-700 shadow-sm">
+                                <input
+                                    id="aroundRadiusNumber"
+                                    type="number"
+                                    min="5"
+                                    max="500"
+                                    step="1"
+                                    value="60"
+                                    aria-label="Rayon en kilomètres"
+                                    class="w-12 text-right text-xs font-extrabold text-blue-700 dark:text-blue-300 bg-transparent focus:outline-none"
+                                />
+                                <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400">km</span>
+                            </div>
+                        </div>
+
+                        <input
+                            id="aroundRangeSlider"
+                            type="range"
+                            min="5"
+                            max="500"
+                            step="1"
+                            value="60"
+                            class="op-range-slider"
+                        />
+
+                        <div class="flex items-center justify-between text-[10px] font-semibold text-slate-400 dark:text-slate-500 px-0.5">
+                            <button type="button" data-km="5" class="quick-km-tick hover:text-blue-600 dark:hover:text-blue-400">5 km</button>
+                            <button type="button" data-km="125" class="quick-km-tick hover:text-blue-600 dark:hover:text-blue-400">125 km</button>
+                            <button type="button" data-km="250" class="quick-km-tick hover:text-blue-600 dark:hover:text-blue-400">250 km</button>
+                            <button type="button" data-km="375" class="quick-km-tick hover:text-blue-600 dark:hover:text-blue-400">375 km</button>
+                            <button type="button" data-km="500" class="quick-km-tick hover:text-blue-600 dark:hover:text-blue-400">500 km</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ============================================================= -->
+                <!-- PANNEAU MODE 2 : PAR PAYS (ORDRE ALPHABÉTIQUE + RAYON OPT.)   -->
+                <!-- ============================================================= -->
+                <div id="panelModeCountry" class="hidden p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/90 dark:border-slate-700/80 space-y-2.5">
+                    <div class="flex items-center justify-between text-[11px]">
+                        <label for="countrySelect" class="font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            <i class="fa-solid fa-flag text-red-500 mr-1"></i>Pays consulté
+                        </label>
+                        <span id="countryLazyStatus" class="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">Prêt</span>
+                    </div>
+
+                    <div class="relative">
+                        <select
+                            id="countrySelect"
+                            class="w-full appearance-none pl-3 pr-8 py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 focus:border-red-500 focus:outline-none shadow-sm cursor-pointer"
+                        ></select>
+                        <i class="fa-solid fa-chevron-down pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400"></i>
+                    </div>
+
+                    <label class="flex items-center justify-between gap-2 pt-0.5 cursor-pointer">
+                        <span class="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                            <i class="fa-solid fa-circle-dot text-blue-500"></i>
+                            <span>Limiter à un rayon autour d'un point</span>
+                        </span>
+                        <input id="countryRadiusCheckbox" type="checkbox" class="w-4 h-4 accent-blue-600 rounded cursor-pointer" />
+                    </label>
+
+                    <div id="countryRadiusBox" class="hidden pt-2 border-t border-slate-200 dark:border-slate-700 space-y-2">
+                        <div class="flex items-center justify-between gap-2 text-[11px]">
+                            <span id="countryOriginLabel" class="truncate font-semibold text-blue-700 dark:text-blue-300">Centre : Montréal, Québec, Canada</span>
+                            <button id="changeCountryOriginBtn" type="button" class="shrink-0 font-bold text-red-600 dark:text-amber-400 hover:underline">
+                                Changer le lieu
+                            </button>
+                        </div>
+
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-[11px] font-bold text-slate-700 dark:text-slate-200">Rayon dans ce pays :</span>
+                            <div class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white dark:bg-slate-900 border border-blue-300 dark:border-blue-700">
+                                <input
+                                    id="countryRadiusNumber"
+                                    type="number"
+                                    min="5"
+                                    max="500"
+                                    step="1"
+                                    value="60"
+                                    aria-label="Rayon pays en kilomètres"
+                                    class="w-12 text-right text-xs font-extrabold text-blue-700 dark:text-blue-300 bg-transparent focus:outline-none"
+                                />
+                                <span class="text-[11px] font-bold text-slate-500">km</span>
+                            </div>
+                        </div>
+
+                        <input
+                            id="countryRangeSlider"
+                            type="range"
+                            min="5"
+                            max="500"
+                            step="1"
+                            value="60"
+                            class="op-range-slider"
+                        />
+
+                        <div class="flex items-center justify-between text-[10px] font-semibold text-slate-400 dark:text-slate-500 px-0.5">
+                            <button type="button" data-km="5" class="quick-km-tick hover:text-blue-600 dark:hover:text-blue-400">5 km</button>
+                            <button type="button" data-km="125" class="quick-km-tick hover:text-blue-600 dark:hover:text-blue-400">125 km</button>
+                            <button type="button" data-km="250" class="quick-km-tick hover:text-blue-600 dark:hover:text-blue-400">250 km</button>
+                            <button type="button" data-km="375" class="quick-km-tick hover:text-blue-600 dark:hover:text-blue-400">375 km</button>
+                            <button type="button" data-km="500" class="quick-km-tick hover:text-blue-600 dark:hover:text-blue-400">500 km</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ============================================================= -->
+                <!-- PANNEAU MODE 3 : RÉGIONAUX MONDE (CHAMPIONSHIP 26-27 S2)      -->
+                <!-- ============================================================= -->
+                <div id="panelModeRegionals" class="hidden p-3 rounded-2xl bg-gradient-to-br from-amber-50 via-yellow-50/70 to-amber-100/60 dark:from-amber-950/40 dark:via-slate-900 dark:to-amber-900/20 border border-amber-300/80 dark:border-amber-700/60 space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            <i class="fa-solid fa-trophy text-amber-500 text-sm"></i>
+                            <span class="text-xs font-black text-amber-950 dark:text-amber-200">Championship 26-27 • Saison 2</span>
+                        </div>
+                        <a
+                            href="https://en.onepiece-cardgame.com/events/regional-season2-26-27.html"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="text-[11px] font-bold text-amber-800 dark:text-amber-300 hover:underline inline-flex items-center gap-1"
+                        >
+                            <span>Page officielle</span>
+                            <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
+                        </a>
+                    </div>
+
+                    <!-- Filtre par continent (sans scrollbar, retour à la ligne) -->
+                    <div id="continentFilterBar" class="flex flex-wrap items-center gap-1.5">
+                        <button type="button" data-region="ALL" class="region-chip px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-amber-500 text-amber-950 shadow-sm">
+                            Monde entier
+                        </button>
+                        <button type="button" data-region="NA" class="region-chip px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white/90 dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-amber-300/70 dark:border-slate-700">
+                            Amérique du Nord
+                        </button>
+                        <button type="button" data-region="EU" class="region-chip px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white/90 dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-amber-300/70 dark:border-slate-700">
+                            Europe
+                        </button>
+                        <button type="button" data-region="AS" class="region-chip px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white/90 dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-amber-300/70 dark:border-slate-700">
+                            Asie
+                        </button>
+                        <button type="button" data-region="OC" class="region-chip px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white/90 dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-amber-300/70 dark:border-slate-700">
+                            Océanie
+                        </button>
+                        <button type="button" data-region="LATAM" class="region-chip px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white/90 dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-amber-300/70 dark:border-slate-700">
+                            Amérique Latine
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Filtre texte + Pastilles de catégories rapides (sans scrollbar) -->
+                <div class="space-y-2 pt-0.5">
+                    <div class="relative">
+                        <i class="fa-solid fa-filter absolute left-3 top-1/2 -translate-y-1/2 text-[11px] text-slate-400"></i>
+                        <input
+                            id="textFilterInput"
+                            type="text"
+                            placeholder="Filtrer par boutique, ville, OP-18, Treasure Cup..."
+                            class="w-full pl-8 pr-7 py-1.5 rounded-xl text-xs bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-transparent focus:border-slate-300 dark:focus:border-slate-600 focus:bg-white dark:focus:bg-slate-900 focus:outline-none"
+                        />
+                        <button
+                            id="clearTextFilterBtn"
+                            type="button"
+                            class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs"
+                        >
+                            <i class="fa-solid fa-circle-xmark"></i>
+                        </button>
+                    </div>
+
+                    <div id="categoryFilterBar" class="flex flex-wrap items-center gap-1.5">
+                        <button type="button" data-cat="all" class="cat-chip px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-red-600 text-white shadow-sm">
+                            Tous
+                        </button>
+                        <button type="button" data-cat="regional" class="cat-chip px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-300 border border-amber-300/80 dark:border-amber-700/60">
+                            <i class="fa-solid fa-crown text-amber-500 mr-1"></i>Régionaux
+                        </button>
+                        <button type="button" data-cat="store" class="cat-chip px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                            <i class="fa-solid fa-store text-red-500 mr-1"></i>Store Tournament
+                        </button>
+                        <button type="button" data-cat="release" class="cat-chip px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                            <i class="fa-solid fa-bolt text-amber-500 mr-1"></i>Release Event
+                        </button>
+                        <button type="button" data-cat="special" class="cat-chip px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                            <i class="fa-solid fa-skull-crossbones text-purple-500 mr-1"></i>Événement spécial
+                        </button>
+                        <button id="favoritesFilterBtn" type="button" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-300/80 dark:border-amber-700/60 hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-all">
+                            <i id="favoritesFilterIcon" class="fa-regular fa-star text-amber-500 mr-1"></i><span id="favoritesFilterLabel">Favoris</span>
+                        </button>
+                    </div>
+
+                    <!-- Légère démarcation + Filtres rapides par période -->
+                    <div id="dateFilterBar" class="flex flex-wrap items-center gap-1.5 pt-2 mt-1 border-t border-slate-200/80 dark:border-slate-800">
+                        <button type="button" data-date="all" class="date-chip px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-sm">
+                            Toutes dates
+                        </button>
+                        <button type="button" data-date="today" class="date-chip px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                            <i class="fa-regular fa-clock text-blue-500 mr-1"></i>Aujourd'hui
+                        </button>
+                        <button type="button" data-date="weekend" class="date-chip px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                            <i class="fa-regular fa-calendar text-emerald-500 mr-1"></i>Ce week-end
+                        </button>
+                        <button type="button" data-date="next7" class="date-chip px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                            7 jours
+                        </button>
+                        <button type="button" data-date="next30" class="date-chip px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                            30 jours
+                        </button>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Barre de résumé des résultats -->
+            <div class="px-4 py-2 bg-slate-50/90 dark:bg-slate-950/60 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2 text-[11px] shrink-0">
+                <div id="resultsSummaryText" class="font-semibold text-slate-600 dark:text-slate-300 truncate">
+                    Chargement...
+                </div>
+            </div>
+
+            <!-- Liste déroulante des résultats OU Tiroir de détails façon Google Maps -->
+            <div class="relative flex-1 overflow-hidden">
+                <div id="resultsListContainer" class="h-full overflow-y-auto custom-scroll p-3 space-y-2.5"></div>
+                <div
+                    id="detailDrawer"
+                    class="hidden absolute inset-0 z-20 bg-white dark:bg-slate-900 overflow-y-auto custom-scroll flex flex-col"
+                ></div>
+            </div>
+        </aside>
+
+        <!-- Bouton d'ouverture/fermeture du panneau latéral sur ordinateur -->
+        <button
+            id="toggleSidebarDesktopBtn"
+            type="button"
+            title="Plier / Déplier le panneau"
+            class="hidden sm:flex absolute left-[420px] md:left-[440px] top-4 z-30 w-7 h-12 items-center justify-center bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-l-0 border-slate-200 dark:border-slate-800 rounded-r-xl shadow-md hover:text-red-600 transition-all duration-300"
+        >
+            <i id="toggleSidebarIcon" class="fa-solid fa-chevron-left text-xs"></i>
+        </button>
+
+        <!-- ===================================================================== -->
+        <!-- ZONE CARTE INTERACTIVE PLEIN ÉCRAN À DROITE                           -->
+        <!-- ===================================================================== -->
+        <main class="relative flex-1 h-full overflow-hidden">
+            <div id="map"></div>
+
+            <!-- Bouton mobile pour rouvrir la liste quand le panneau est replié -->
+            <button
+                id="openSidebarMobileBtn"
+                type="button"
+                class="hidden sm:hidden absolute top-3 left-3 z-20 inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/95 dark:bg-slate-900/95 text-slate-900 dark:text-white text-xs font-extrabold shadow-lg border border-slate-200 dark:border-slate-700"
+            >
+                <i class="fa-solid fa-list-ul text-red-600"></i>
+                <span>Liste &amp; Filtres</span>
+            </button>
+
+            <!-- BOUTON FLOTTANT "Rechercher dans cette zone" (Haut Centre) -->
+            <div
+                id="searchAreaFloatingWrap"
+                class="hidden absolute top-3.5 left-1/2 -translate-x-1/2 z-20"
+            >
+                <button
+                    id="searchThisAreaBtn"
+                    type="button"
+                    class="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-extrabold bg-white hover:bg-blue-50 dark:bg-slate-900 dark:hover:bg-slate-800 text-blue-700 dark:text-blue-300 shadow-xl border border-blue-300 dark:border-blue-700 transition-all active:scale-95"
+                >
+                    <i class="fa-solid fa-arrows-rotate"></i>
+                    <span>Rechercher dans cette zone</span>
+                </button>
+            </div>
+
+            <!-- Sélecteur de fonds de carte Esri ArcGIS + Mode Sombre (Haut Droite) -->
+            <div class="absolute top-3.5 right-3.5 z-20 flex items-center gap-1.5">
+                <div class="inline-flex items-center p-1 rounded-xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-lg border border-slate-200 dark:border-slate-700">
+                    <button type="button" data-basemap="topo" class="basemap-btn px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold bg-slate-900 text-white dark:bg-white dark:text-slate-900 transition-all">
+                        Plan
+                    </button>
+                    <button type="button" data-basemap="street" class="basemap-btn px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-all">
+                        Rues
+                    </button>
+                    <button type="button" data-basemap="sat" class="basemap-btn px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-all">
+                        Satellite
+                    </button>
+                </div>
+
+                <button
+                    id="darkModeToggleBtn"
+                    type="button"
+                    title="Basculer en Mode Sombre (Esri Dark Gray Canvas)"
+                    class="w-9 h-9 rounded-xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-amber-400 flex items-center justify-center hover:scale-105 transition-all"
+                >
+                    <i id="darkModeIcon" class="fa-solid fa-moon text-sm"></i>
+                </button>
+            </div>
+
+            <!-- Raccourci Trophée Doré Flottant (Régionaux Monde) + Recentrage GPS & Zoom (Bas Droite) -->
+            <div class="absolute bottom-6 right-3.5 z-20 flex flex-col items-end gap-2.5">
+                <button
+                    id="floatingRegionalsBtn"
+                    type="button"
+                    title="Afficher tous les Régionaux Championship 26-27 dans le monde"
+                    class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-yellow-300 via-amber-400 to-amber-500 hover:from-yellow-200 hover:to-amber-400 text-amber-950 text-xs font-black shadow-xl border-2 border-white dark:border-slate-900 transition-all hover:scale-105 active:scale-95"
+                >
+                    <i class="fa-solid fa-trophy text-sm"></i>
+                    <span class="hidden md:inline">Régionaux Monde</span>
+                </button>
+
+                <button
+                    id="recenterCameraBtn"
+                    type="button"
+                    title="Recentrer la carte sur la zone active"
+                    class="w-9 h-9 rounded-xl bg-white/95 dark:bg-slate-900/95 shadow-lg border border-slate-200 dark:border-slate-700 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-800 flex items-center justify-center transition-all"
+                >
+                    <i class="fa-solid fa-location-crosshairs text-sm"></i>
+                </button>
+
+                <div class="flex flex-col rounded-xl overflow-hidden bg-white/95 dark:bg-slate-900/95 shadow-lg border border-slate-200 dark:border-slate-700 divide-y divide-slate-200 dark:divide-slate-700">
+                    <button id="zoomInBtn" type="button" title="Zoomer" class="w-9 h-9 flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
+                        <i class="fa-solid fa-plus text-xs"></i>
+                    </button>
+                    <button id="zoomOutBtn" type="button" title="Dézoomer" class="w-9 h-9 flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
+                        <i class="fa-solid fa-minus text-xs"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Légende compacte en bas à gauche de la carte -->
+            <div class="hidden md:flex items-center gap-3 absolute bottom-4 left-4 z-20 px-3 py-1.5 rounded-xl bg-white/90 dark:bg-slate-900/90 backdrop-blur-md shadow-md border border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                <span class="inline-flex items-center gap-1.5">
+                    <span class="w-3 h-3 rounded-full bg-gradient-to-br from-yellow-300 to-amber-600 border border-amber-900"></span>
+                    <span>Régional 26-27</span>
+                </span>
+                <span class="inline-flex items-center gap-1.5">
+                    <span class="w-3 h-3 rounded-full bg-amber-400 border border-amber-700"></span>
+                    <span>Boutique Spécial / TC</span>
+                </span>
+                <span class="inline-flex items-center gap-1.5">
+                    <span class="w-3 h-3 rounded-full bg-red-600 border border-white"></span>
+                    <span>Boutique TCG+</span>
+                </span>
+                <span class="inline-flex items-center gap-1.5">
+                    <span class="w-3 h-3 rounded-full bg-blue-600 border border-white"></span>
+                    <span>Centre &amp; Rayon</span>
+                </span>
+            </div>
+        </main>
+    </div>
+
+    <!-- Notification Toast non bloquante -->
+    <div
+        id="toastBox"
+        class="pointer-events-none fixed bottom-5 left-1/2 -translate-x-1/2 z-50 opacity-0 translate-y-3 transition-all duration-300 px-4 py-2.5 rounded-2xl bg-slate-900/95 dark:bg-white/95 text-white dark:text-slate-900 text-xs font-bold shadow-2xl border border-slate-700 dark:border-slate-200 flex items-center gap-2"
+    >
+        <i class="fa-solid fa-circle-check text-emerald-400 dark:text-emerald-600"></i>
+        <span id="toastMessage">Prêt</span>
+    </div>
+
+    <!-- Leaflet 1.9.4 + MarkerCluster 1.5.3 JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
+    <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js" crossorigin="anonymous"></script>
+
+    <!-- ========================================================================= -->
+    <!-- LOGIQUE COMPLÈTE DE L'APPLICATION OP TCG+ MAP (SUPABASE UNIQUEMENT)     -->
+    <!-- ========================================================================= -->
+    <script>
+        (function () {
+            'use strict';
+
+            const OFFICIAL_REGIONALS_PAGE = 'https://en.onepiece-cardgame.com/events/regional-season2-26-27.html';
+            const PAST_GRACE_MS = 2 * 60 * 60 * 1000;
+            const FAVORITES_STORAGE_KEY = 'op_tcg_favorite_stores';
+
+            const DEFAULT_CURRENCY_BY_COUNTRY = {
+                FR: 'EUR', IT: 'EUR', BE: 'EUR', DE: 'EUR', ES: 'EUR', NL: 'EUR', PT: 'EUR', AT: 'EUR',
+                IE: 'EUR', FI: 'EUR', GR: 'EUR', SK: 'EUR', SI: 'EUR', EE: 'EUR', LV: 'EUR', LT: 'EUR', HR: 'EUR',
+                CA: 'CAD', US: 'USD', GB: 'GBP', CH: 'CHF', JP: 'JPY', AU: 'AUD', NZ: 'NZD'
+            };
+
+            const CURRENCY_SYMBOL_MAP = {
+                EUR: '€', EU: '€', EURO: '€', '€': '€',
+                USD: '$', US: '$', 'US$': '$', '$': '$',
+                CAD: '$ CA', CA: '$ CA', 'CA$': '$ CA',
+                GBP: '£', GB: '£', UK: '£', '£': '£',
+                CHF: 'CHF',
+                JPY: '¥', JP: '¥', '¥': '¥',
+                AUD: '$ AU', AU: '$ AU',
+                NZD: '$ NZ', NZ: '$ NZ',
+                MXN: '$ MX', MX: '$ MX',
+                BRL: 'R$', BR: 'R$',
+                CLP: '$ CL', CL: '$ CL',
+                ARS: '$ AR', AR: '$ AR',
+                SGD: 'S$', SG: 'S$',
+                MYR: 'RM', MY: 'RM',
+                PHP: '₱', PH: '₱',
+                THB: '฿', TH: '฿',
+                IDR: 'Rp', ID: 'Rp',
+                KRW: '₩', KR: '₩',
+                TWD: 'NT$', TW: 'NT$',
+                HKD: 'HK$', HK: 'HK$',
+                AED: 'AED', AE: 'AED',
+                SAR: 'SAR', SA: 'SAR'
+            };
+
+            const COUNTRIES_CATALOG = [
+                { code: 'CA', name: 'Canada', center: [54.5, -96.0], zoom: 4 },
+                { code: 'FR', name: 'France', center: [46.6, 2.4], zoom: 6 },
+                { code: 'US', name: 'États-Unis', center: [39.5, -98.35], zoom: 4 },
+                { code: 'IT', name: 'Italie', center: [42.5, 12.5], zoom: 6 },
+                { code: 'BE', name: 'Belgique', center: [50.65, 4.5], zoom: 8 },
+                { code: 'CH', name: 'Suisse', center: [46.8, 8.2], zoom: 8 },
+                { code: 'GB', name: 'Royaume-Uni', center: [54.2, -2.5], zoom: 6 },
+                { code: 'DE', name: 'Allemagne', center: [51.1, 10.4], zoom: 6 },
+                { code: 'ES', name: 'Espagne', center: [40.4, -3.7], zoom: 6 },
+                { code: 'NL', name: 'Pays-Bas', center: [52.1, 5.2], zoom: 7 },
+                { code: 'AU', name: 'Australie', center: [-25.2, 133.7], zoom: 4 },
+                { code: 'JP', name: 'Japon', center: [36.2, 138.2], zoom: 5 }
+            ];
+
+            // État central de l'application (connecté directement à Supabase, zéro démo locale)
+            const state = {
+                supabaseUrl: 'https://jrggybplmacrgfzarvhm.supabase.co',
+                supabaseAnonKey: 'sb_publishable_yE9_9CCrqrAsqzj9Kd0rlA_hB8vASh9',
+                isSupabaseConnected: false,
+                isLoadingData: false,
+                lastUpdatedAt: null,
+
+                mode: 'around', // 'around' | 'country' | 'regionals'
+                origin: {
+                    label: 'Montréal, Québec, Canada',
+                    lat: 45.5088,
+                    lng: -73.5616
+                },
+                radiusKm: 60,
+                selectedCountry: 'CA',
+                useRadiusInCountry: false,
+                loadedCountries: new Set(),
+                discoveredCountries: [],
+                hasLoadedActiveCountries: false,
+                selectedRegionContinent: 'ALL',
+                categoryFilter: 'all', // 'all' | 'regional' | 'store' | 'release' | 'special'
+                dateFilter: 'all', // 'all' | 'today' | 'weekend' | 'next7' | 'next30'
+                onlyFavorites: false,
+                favoriteStores: new Set(),
+                textQuery: '',
+                selectedItemKey: null,
+                basemapKey: 'topo',
+                darkMode: false,
+                sidebarCollapsed: false,
+
+                // Données actives chargées exclusivement depuis Supabase
+                events: [],
+                regionals: []
+            };
+
+            let map = null;
+            let activeBaseLayer = null;
+            let activeReferenceLayer = null;
+            let radiusCircle = null;
+            let originMarker = null;
+            let centerPreviewPin = null;
+            let storeClusterGroup = null;
+            let regionalLayerGroup = null;
+            let isProgrammaticMove = false;
+            let programmaticMoveTimer = null;
+            let syncRequestId = 0;
+            let toastTimer = null;
+            let photonAbortController = null;
+            let photonDebounceTimer = null;
+            let sliderDebounceTimer = null;
+
+            // =====================================================================
+            // FONCTIONS UTILITAIRES, DATES & DEVISES
+            // =====================================================================
+            function escapeHtml(val) {
+                return String(val == null ? '' : val)
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#39;');
+            }
+
+            function sanitizeExternalUrl(rawUrl, fallbackUrl = '') {
+                const trimmed = String(rawUrl || '').trim();
+                if (!trimmed) return fallbackUrl;
+                const candidate = /^www\./i.test(trimmed) ? `https://${trimmed}` : trimmed;
+                try {
+                    const parsed = new URL(candidate);
+                    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+                        return parsed.href;
+                    }
+                } catch (_) {}
+                return fallbackUrl;
+            }
+
+            function setProgrammaticMoveGuard(durationMs = 800) {
+                isProgrammaticMove = true;
+                if (programmaticMoveTimer) clearTimeout(programmaticMoveTimer);
+                programmaticMoveTimer = setTimeout(() => {
+                    isProgrammaticMove = false;
+                    programmaticMoveTimer = null;
+                }, durationMs);
+            }
+
+            function parseTimestampSafe(isoStr) {
+                if (!isoStr) return Number.MAX_SAFE_INTEGER;
+                const ts = Date.parse(isoStr);
+                return Number.isNaN(ts) ? Number.MAX_SAFE_INTEGER : ts;
+            }
+
+            function isEventPast(ev) {
+                const refDateStr = ev.end_datetime || ev.start_datetime;
+                if (!refDateStr) return false;
+                const ts = Date.parse(refDateStr);
+                if (Number.isNaN(ts)) return false;
+                return ts < Date.now() - PAST_GRACE_MS;
+            }
+
+            function loadFavoriteStores() {
+                try {
+                    const raw = localStorage.getItem(FAVORITES_STORAGE_KEY);
+                    if (!raw) return;
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed)) {
+                        state.favoriteStores = new Set(parsed.map(String));
+                    }
+                } catch (_) {}
+            }
+
+            function saveFavoriteStores() {
+                try {
+                    localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(Array.from(state.favoriteStores)));
+                } catch (_) {}
+            }
+
+            function toggleFavoriteStore(storeKey) {
+                if (!storeKey) return;
+                const wasFav = state.favoriteStores.has(storeKey);
+                if (wasFav) {
+                    state.favoriteStores.delete(storeKey);
+                } else {
+                    state.favoriteStores.add(storeKey);
+                }
+                saveFavoriteStores();
+                refreshAll();
+                const drawer = document.getElementById('detailDrawer');
+                if (drawer && !drawer.classList.contains('hidden') && state.selectedItemKey === storeKey) {
+                    openItemDetail(storeKey, false);
+                }
+                showToast(wasFav ? 'Boutique retirée des favoris' : 'Boutique ajoutée aux favoris ⭐');
+            }
+
+            function getStartOfTodayMs() {
+                const now = new Date();
+                return new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0).getTime();
+            }
+
+            function isSameLocalDay(isoStr) {
+                if (!isoStr) return false;
+                const d = new Date(isoStr);
+                if (Number.isNaN(d.getTime())) return false;
+                const now = new Date();
+                return (
+                    d.getFullYear() === now.getFullYear() &&
+                    d.getMonth() === now.getMonth() &&
+                    d.getDate() === now.getDate()
+                );
+            }
+
+            function isEventStarted(ev) {
+                if (!ev || !ev.start_datetime) return false;
+                const ts = Date.parse(ev.start_datetime);
+                if (Number.isNaN(ts)) return false;
+                return ts < Date.now();
+            }
+
+            // Conserve en mémoire les événements à venir ET ceux d'aujourd'hui (même déjà commencés) pour le filtre "Aujourd'hui"
+            function isEventRetainedInMemory(ev) {
+                return !isEventPast(ev) || isSameLocalDay(ev.start_datetime);
+            }
+
+            function matchesDateFilter(ev, dateFilter) {
+                const startTs = parseTimestampSafe(ev.start_datetime);
+                if (startTs === Number.MAX_SAFE_INTEGER) {
+                    return dateFilter === 'all';
+                }
+                const endTs = ev.end_datetime ? parseTimestampSafe(ev.end_datetime) : startTs;
+
+                if (dateFilter === 'today') {
+                    const startOfToday = getStartOfTodayMs();
+                    const endOfToday = startOfToday + 24 * 60 * 60 * 1000 - 1;
+                    return startTs <= endOfToday && endTs >= startOfToday;
+                }
+
+                if (isEventPast(ev)) return false;
+                if (!dateFilter || dateFilter === 'all') return true;
+
+                const now = new Date();
+
+                if (dateFilter === 'weekend') {
+                    const day = now.getDay(); // 0 = dimanche, 6 = samedi
+                    const sat = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+                    if (day === 0) {
+                        sat.setDate(sat.getDate() - 1);
+                    } else if (day !== 6) {
+                        sat.setDate(sat.getDate() + (6 - day));
+                    }
+                    const weekendStart = sat.getTime();
+                    const weekendEnd = new Date(sat.getFullYear(), sat.getMonth(), sat.getDate() + 1, 23, 59, 59, 999).getTime();
+                    return startTs <= weekendEnd && endTs >= weekendStart;
+                }
+
+                if (dateFilter === 'next7') {
+                    const end7 = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7, 23, 59, 59, 999).getTime();
+                    return startTs <= end7;
+                }
+
+                if (dateFilter === 'next30') {
+                    const end30 = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 30, 23, 59, 59, 999).getTime();
+                    return startTs <= end30;
+                }
+
+                return true;
+            }
+
+            function getContinentGroup(countryCode) {
+                const cc = String(countryCode || '').toUpperCase();
+                if (['CA', 'US'].includes(cc)) return 'NA';
+                if (['MX', 'BR', 'CL', 'AR', 'PE', 'CO', 'CR', 'PA', 'DO', 'EC', 'UY'].includes(cc)) return 'LATAM';
+                if (['AU', 'NZ'].includes(cc)) return 'OC';
+                if (['JP', 'KR', 'TW', 'HK', 'SG', 'MY', 'PH', 'TH', 'ID', 'VN', 'AE', 'SA', 'IL', 'TR', 'CN', 'IN'].includes(cc)) return 'AS';
+                return 'EU';
+            }
+
+            const COUNTRY_NAME_LABELS = {
+                CA: 'Canada',
+                FR: 'France',
+                US: 'États-Unis',
+                IT: 'Italie',
+                BE: 'Belgique',
+                CH: 'Suisse',
+                GB: 'Royaume-Uni',
+                DE: 'Allemagne',
+                ES: 'Espagne',
+                NL: 'Pays-Bas',
+                AU: 'Australie',
+                JP: 'Japon',
+                ID: 'Indonésie',
+                AE: 'Émirats arabes unis',
+                SA: 'Arabie saoudite',
+                MX: 'Mexique',
+                BR: 'Brésil',
+                CL: 'Chili',
+                AR: 'Argentine',
+                PE: 'Pérou',
+                CO: 'Colombie',
+                CR: 'Costa Rica',
+                PA: 'Panama',
+                DO: 'République dominicaine',
+                EC: 'Équateur',
+                UY: 'Uruguay',
+                PT: 'Portugal',
+                PL: 'Pologne',
+                SE: 'Suède',
+                DK: 'Danemark',
+                NO: 'Norvège',
+                FI: 'Finlande',
+                AT: 'Autriche',
+                CZ: 'République tchèque',
+                GR: 'Grèce',
+                HU: 'Hongrie',
+                IE: 'Irlande',
+                RO: 'Roumanie',
+                SK: 'Slovaquie',
+                HR: 'Croatie',
+                SI: 'Slovénie',
+                BG: 'Bulgarie',
+                EE: 'Estonie',
+                LV: 'Lettonie',
+                LT: 'Lituanie',
+                NZ: 'Nouvelle-Zélande',
+                SG: 'Singapour',
+                MY: 'Malaisie',
+                PH: 'Philippines',
+                TH: 'Thaïlande',
+                VN: 'Vietnam',
+                KR: 'Corée du Sud',
+                TW: 'Taïwan',
+                HK: 'Hong Kong',
+                IL: 'Israël',
+                TR: 'Turquie'
+            };
+
+            function getCountryDisplayName(code) {
+                const cc = String(code || '').toUpperCase().trim();
+                if (!cc || cc === 'XX') return '';
+                if (COUNTRY_NAME_LABELS[cc]) return COUNTRY_NAME_LABELS[cc];
+                try {
+                    if (typeof Intl !== 'undefined' && typeof Intl.DisplayNames === 'function') {
+                        const dn = new Intl.DisplayNames(['fr'], { type: 'region' });
+                        const resolved = dn.of(cc);
+                        if (resolved && resolved !== cc) return resolved;
+                    }
+                } catch (_) {}
+                return cc;
+            }
+
+            function estimateCountryCenterAndZoom(coordsList) {
+                if (!Array.isArray(coordsList) || coordsList.length === 0) {
+                    return { center: [20.0, 0.0], zoom: 3 };
+                }
+                let sumLat = 0;
+                let sumLng = 0;
+                let minLat = Infinity;
+                let maxLat = -Infinity;
+                let minLng = Infinity;
+                let maxLng = -Infinity;
+
+                coordsList.forEach(([lat, lng]) => {
+                    sumLat += lat;
+                    sumLng += lng;
+                    if (lat < minLat) minLat = lat;
+                    if (lat > maxLat) maxLat = lat;
+                    if (lng < minLng) minLng = lng;
+                    if (lng > maxLng) maxLng = lng;
+                });
+
+                const center = [sumLat / coordsList.length, sumLng / coordsList.length];
+                const span = Math.max(maxLat - minLat, maxLng - minLng);
+                let zoom = 6;
+                if (span > 25) zoom = 4;
+                else if (span > 10) zoom = 5;
+                else if (span > 4) zoom = 6;
+                else if (span > 1.5) zoom = 7;
+                else zoom = 8;
+
+                return { center, zoom };
+            }
+
+            // Liste de tous les pays disponibles triés par ordre alphabétique
+            function getAvailableCountriesList() {
+                const byCode = new Map();
+                COUNTRIES_CATALOG.forEach((c) => {
+                    byCode.set(c.code, { ...c });
+                });
+
+                if (Array.isArray(state.discoveredCountries)) {
+                    state.discoveredCountries.forEach((dc) => {
+                        const cc = String(dc.code || '').toUpperCase();
+                        if (!cc) return;
+                        if (byCode.has(cc)) {
+                            const existing = byCode.get(cc);
+                            if (dc.name) existing.name = dc.name;
+                            if (dc.center) existing.center = dc.center;
+                            if (dc.zoom) existing.zoom = dc.zoom;
+                        } else {
+                            byCode.set(cc, {
+                                code: cc,
+                                name: dc.name || getCountryDisplayName(cc),
+                                center: dc.center || [20.0, 0.0],
+                                zoom: dc.zoom || 5
+                            });
+                        }
+                    });
+                }
+
+                return Array.from(byCode.values()).sort((a, b) =>
+                    a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' })
+                );
+            }
+
+            function haversineKm(lat1, lng1, lat2, lng2) {
+                const R = 6371;
+                const toRad = (deg) => (deg * Math.PI) / 180;
+                const dLat = toRad(lat2 - lat1);
+                const dLng = toRad(lng2 - lng1);
+                const a =
+                    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+                    Math.sin(dLng / 2) * Math.sin(dLng / 2);
+                return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+            }
+
+            function isFeaturedStoreEvent(ev) {
+                if (!ev || ev.event_type === 'regional') return false;
+                if (ev.event_type === 'special') return true;
+                const title = String(ev.title || '').toLowerCase();
+                return (
+                    title.includes('treasure cup') ||
+                    title.includes('store championship') ||
+                    title.includes('flagship') ||
+                    title.includes('pirate party') ||
+                    title.includes('heroines')
+                );
+            }
+
+            function classifyEventCategory(ev) {
+                const title = String(ev.title || '').toLowerCase().trim();
+                const isStoreEvent = /\bstore\b/.test(title) || title.startsWith('store');
+                if (!isStoreEvent && ev.event_type === 'regional') return 'regional';
+                if (ev.event_type === 'release' || title.includes('release') || title.includes('pre-release')) return 'release';
+                if (ev.event_type === 'special' || isFeaturedStoreEvent(ev)) return 'special';
+                return 'store';
+            }
+
+            // Affichage homogène des devises et badge neutre "Prix à confirmer" quand <= 0
+            function formatFee(feeVal, currencyCode) {
+                const num = parseFloat(feeVal);
+                if (Number.isNaN(num) || num <= 0 || Math.abs(num) >= 1e8) {
+                    return { text: 'Prix à confirmer', isTbd: true };
+                }
+                let rawCurr = String(currencyCode || '').trim().toUpperCase();
+                if (/^\d+$/.test(rawCurr)) {
+                    rawCurr = '';
+                }
+                const symbol = CURRENCY_SYMBOL_MAP[rawCurr] || rawCurr;
+                const formatted = symbol === '¥' || symbol === '₩' || symbol === 'Rp'
+                    ? Math.round(num).toLocaleString('fr-FR')
+                    : num.toFixed(2).replace('.', ',');
+                return { text: symbol ? `${formatted} ${symbol}` : formatted, isTbd: false };
+            }
+
+            function formatDateTimeFr(isoStr) {
+                if (!isoStr) return 'Date à confirmer';
+                const d = new Date(isoStr);
+                if (Number.isNaN(d.getTime())) return String(isoStr);
+                return d.toLocaleDateString('fr-FR', {
+                    weekday: 'short',
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit'
+                });
+            }
+
+            function formatLastUpdateLabel(dateObj) {
+                if (!(dateObj instanceof Date) || Number.isNaN(dateObj.getTime())) return '';
+                const pad2 = (n) => String(n).padStart(2, '0');
+                const jj = pad2(dateObj.getDate());
+                const mm = pad2(dateObj.getMonth() + 1);
+                const aa = pad2(dateObj.getFullYear() % 100);
+                const hh = pad2(dateObj.getHours());
+                const min = pad2(dateObj.getMinutes());
+                return `dernière mise à jour le ${jj}/${mm}/${aa} à ${hh}h${min}`;
+            }
+
+            function groupRecurringStoreEvents(events) {
+                const groupsMap = new Map();
+                events.forEach((ev) => {
+                    const normTitle = String(ev.title || '').trim();
+                    const feeText = ev.feeInfo ? ev.feeInfo.text : formatFee(ev.entry_fee, ev.currency_code).text;
+                    const key = `${normTitle.toLowerCase()}__${feeText.toLowerCase()}__${ev.category || 'store'}`;
+                    if (!groupsMap.has(key)) {
+                        groupsMap.set(key, {
+                            groupKey: key,
+                            title: normTitle,
+                            category: ev.category || 'store',
+                            feeInfo: ev.feeInfo || formatFee(ev.entry_fee, ev.currency_code),
+                            max_join_count: ev.max_join_count || null,
+                            excerpt: ev.excerpt || '',
+                            occurrences: []
+                        });
+                    }
+                    groupsMap.get(key).occurrences.push(ev);
+                });
+                return Array.from(groupsMap.values()).map((grp) => ({
+                    ...grp,
+                    allFull: grp.occurrences.length > 0 && grp.occurrences.every((o) => Boolean(o.is_over_max_join_count)),
+                    anyFull: grp.occurrences.some((o) => Boolean(o.is_over_max_join_count)),
+                    allPastStart: grp.occurrences.length > 0 && grp.occurrences.every((o) => Boolean(o.isPastStart))
+                }));
+            }
+
+            function showToast(msg) {
+                const box = document.getElementById('toastBox');
+                const label = document.getElementById('toastMessage');
+                if (!box || !label) return;
+                label.textContent = msg;
+                box.classList.remove('opacity-0', 'translate-y-3');
+                box.classList.add('opacity-100', 'translate-y-0');
+                if (toastTimer) clearTimeout(toastTimer);
+                toastTimer = setTimeout(() => {
+                    box.classList.add('opacity-0', 'translate-y-3');
+                    box.classList.remove('opacity-100', 'translate-y-0');
+                }, 3200);
+            }
+
+            // =====================================================================
+            // COUCHE D'ACCÈS SUPABASE POSTGIS (RPC get_events_nearby & v_upcoming_events)
+            // =====================================================================
+            function normalizeCurrencyCode(rawCurrency, countryCode) {
+                const trimmed = String(rawCurrency || '').trim().toUpperCase();
+                if (!trimmed || /^\d+$/.test(trimmed)) {
+                    return DEFAULT_CURRENCY_BY_COUNTRY[countryCode] || 'USD';
+                }
+                return trimmed;
+            }
+
+            function normalizeSupabaseRow(row) {
+                const cc = String(row.country_code || '').toUpperCase();
+                const rawCurr = normalizeCurrencyCode(row.currency_code, cc);
+
+                return {
+                    id: row.id,
+                    source: row.source || 'tcg_plus',
+                    tcg_event_id: row.tcg_event_id || null,
+                    store_id: row.store_id || row.organizer_name,
+                    event_type: row.event_type || 'store',
+                    title: row.title || 'One Piece Card Game Event',
+                    venue: row.venue || row.organizer_name || 'Lieu officiel',
+                    start_datetime: row.start_datetime,
+                    end_datetime: row.end_datetime || null,
+                    max_join_count: row.max_join_count || null,
+                    is_over_max_join_count: Boolean(row.is_over_max_join_count),
+                    entry_fee: row.entry_fee != null ? Number(row.entry_fee) : 0,
+                    currency_code: rawCurr,
+                    country_code: cc,
+                    city: row.city || '',
+                    postcode: row.postcode || '',
+                    street_address: row.street_address || '',
+                    lat: Number(row.lat),
+                    lng: Number(row.lng),
+                    registration_url: row.registration_url || OFFICIAL_REGIONALS_PAGE,
+                    excerpt: row.excerpt || '',
+                    side_events: row.side_events || '',
+                    prizes_summary: row.prizes_summary || '',
+                    organizer_name: row.organizer_name || 'Boutique TCG+',
+                    phone_number: row.phone_number || '',
+                    organizer_url: row.organizer_url || '',
+                    organizer_sns_url: row.organizer_sns_url || '',
+                    distance_km: row.distance_km != null ? Number(row.distance_km) : null
+                };
+            }
+
+            function getSupabaseHeaders() {
+                const headers = {
+                    apikey: state.supabaseAnonKey,
+                    'Content-Type': 'application/json'
+                };
+                if (/^eyJ/i.test(state.supabaseAnonKey)) {
+                    headers.Authorization = `Bearer ${state.supabaseAnonKey}`;
+                }
+                return headers;
+            }
+
+            // Récupère uniquement la date de dernière synchro en base via la fonction RPC get_last_sync_time
+            async function fetchDatabaseLastSyncDate() {
+                try {
+                    const rpcUrl = `${state.supabaseUrl}/rest/v1/rpc/get_last_sync_time`;
+                    const rpcRes = await fetch(rpcUrl, {
+                        method: 'POST',
+                        headers: getSupabaseHeaders(),
+                        body: '{}'
+                    });
+                    if (rpcRes.ok) {
+                        const isoVal = await rpcRes.json();
+                        if (isoVal) {
+                            const d = new Date(isoVal);
+                            if (!Number.isNaN(d.getTime())) return d;
+                        }
+                    }
+                } catch (_) {}
+                return null;
+            }
+
+            async function fetchNearbyFromSupabase(lat, lng, radiusKm) {
+                const url = `${state.supabaseUrl}/rest/v1/rpc/get_events_nearby`;
+                const res = await fetch(url, {
+                    method: 'POST',
+                    headers: getSupabaseHeaders(),
+                    body: JSON.stringify({
+                        p_lat: Number(lat),
+                        p_lng: Number(lng),
+                        p_radius_km: Number(radiusKm)
+                    })
+                });
+                if (!res.ok) {
+                    const txt = await res.text();
+                    throw new Error(`RPC get_events_nearby (${res.status}): ${txt}`);
+                }
+                const rows = await res.json();
+                return (Array.isArray(rows) ? rows : [])
+                    .map(normalizeSupabaseRow)
+                    .filter((ev) => Number.isFinite(ev.lat) && Number.isFinite(ev.lng) && isEventRetainedInMemory(ev));
+            }
+
+            async function fetchCountryFromSupabase(countryCode) {
+                const cutoffIso = new Date(Math.min(Date.now() - PAST_GRACE_MS, getStartOfTodayMs())).toISOString();
+                const pageSize = 1000;
+                let from = 0;
+                const allRows = [];
+
+                while (true) {
+                    const to = from + pageSize - 1;
+                    const params = new URLSearchParams({
+                        select: '*',
+                        country_code: `eq.${countryCode}`,
+                        start_datetime: `gte.${cutoffIso}`,
+                        order: 'start_datetime.asc'
+                    });
+                    const url = `${state.supabaseUrl}/rest/v1/v_upcoming_events?${params.toString()}`;
+                    const res = await fetch(url, {
+                        headers: {
+                            ...getSupabaseHeaders(),
+                            Range: `${from}-${to}`
+                        }
+                    });
+                    if (!res.ok) {
+                        const txt = await res.text();
+                        throw new Error(`Vue v_upcoming_events (${res.status}): ${txt}`);
+                    }
+                    const rows = await res.json();
+                    if (!Array.isArray(rows) || rows.length === 0) break;
+                    allRows.push(...rows);
+                    if (rows.length < pageSize) break;
+                    from += pageSize;
+                    if (from >= 25000) break;
+                }
+
+                return allRows
+                    .map(normalizeSupabaseRow)
+                    .filter((ev) => Number.isFinite(ev.lat) && Number.isFinite(ev.lng) && isEventRetainedInMemory(ev));
+            }
+
+            async function fetchWorldRegionalsFromSupabase() {
+                const cutoffIso = new Date(Math.min(Date.now() - PAST_GRACE_MS, getStartOfTodayMs())).toISOString();
+                const params = new URLSearchParams({
+                    select: '*',
+                    event_type: 'eq.regional',
+                    start_datetime: `gte.${cutoffIso}`,
+                    order: 'start_datetime.asc',
+                    limit: '500'
+                });
+                const url = `${state.supabaseUrl}/rest/v1/v_upcoming_events?${params.toString()}`;
+                const res = await fetch(url, { headers: getSupabaseHeaders() });
+                if (!res.ok) {
+                    const txt = await res.text();
+                    throw new Error(`Régionaux v_upcoming_events (${res.status}): ${txt}`);
+                }
+                const rows = await res.json();
+                return (Array.isArray(rows) ? rows : [])
+                    .map(normalizeSupabaseRow)
+                    .filter((ev) => Number.isFinite(ev.lat) && Number.isFinite(ev.lng) && isEventRetainedInMemory(ev));
+            }
+
+            async function fetchActiveCountriesFromSupabase() {
+                const cutoffIso = new Date(Math.min(Date.now() - PAST_GRACE_MS, getStartOfTodayMs())).toISOString();
+                const pageSize = 1000;
+                let from = 0;
+                let anyPageOk = false;
+                const coordsByCountry = new Map();
+
+                while (true) {
+                    const to = from + pageSize - 1;
+                    const params = new URLSearchParams({
+                        select: 'country_code,lat,lng,start_datetime,end_datetime',
+                        start_datetime: `gte.${cutoffIso}`,
+                        order: 'country_code.asc'
+                    });
+                    const url = `${state.supabaseUrl}/rest/v1/v_upcoming_events?${params.toString()}`;
+                    const res = await fetch(url, {
+                        headers: {
+                            ...getSupabaseHeaders(),
+                            Range: `${from}-${to}`
+                        }
+                    });
+                    if (!res.ok) break;
+                    anyPageOk = true;
+                    const rows = await res.json();
+                    if (!Array.isArray(rows) || rows.length === 0) break;
+
+                    rows.forEach((r) => {
+                        if (!isEventRetainedInMemory(r)) return;
+                        const cc = String(r.country_code || '').toUpperCase().trim();
+                        if (!cc || cc === 'XX') return;
+                        if (!coordsByCountry.has(cc)) coordsByCountry.set(cc, []);
+                        const lat = Number(r.lat);
+                        const lng = Number(r.lng);
+                        if (Number.isFinite(lat) && Number.isFinite(lng)) {
+                            coordsByCountry.get(cc).push([lat, lng]);
+                        }
+                    });
+
+                    if (rows.length < pageSize) break;
+                    from += pageSize;
+                    if (from >= 25000) break;
+                }
+
+                const discovered = [];
+                coordsByCountry.forEach((coords, code) => {
+                    const geo = estimateCountryCenterAndZoom(coords);
+                    discovered.push({
+                        code,
+                        name: getCountryDisplayName(code),
+                        center: geo.center,
+                        zoom: geo.zoom
+                    });
+                });
+
+                state.discoveredCountries = discovered;
+                if (anyPageOk) {
+                    state.hasLoadedActiveCountries = true;
+                }
+                return discovered;
+            }
+
+            async function syncDataFromBackend(options = {}) {
+                const { fitCamera = false, forceCountry = false } = options;
+
+                if (!state.supabaseUrl || !state.supabaseAnonKey) {
+                    state.isSupabaseConnected = false;
+                    state.events = [];
+                    state.regionals = [];
+                    updateDbBadgeUI();
+                    refreshAll();
+                    if (fitCamera) fitCameraToActiveScope(true);
+                    return;
+                }
+
+                const reqId = ++syncRequestId;
+                state.isLoadingData = true;
+                updateDbBadgeUI();
+
+                try {
+                    if (!state.hasLoadedActiveCountries || forceCountry) {
+                        const [_, dbSyncDate] = await Promise.all([
+                            fetchActiveCountriesFromSupabase(),
+                            fetchDatabaseLastSyncDate()
+                        ]);
+                        if (reqId !== syncRequestId) return;
+                        if (dbSyncDate) {
+                            state.lastUpdatedAt = dbSyncDate;
+                        }
+                    }
+
+                    if (state.mode === 'regionals') {
+                        const regs = await fetchWorldRegionalsFromSupabase();
+                        if (reqId !== syncRequestId) return;
+                        state.regionals = regs;
+                        state.events = [];
+                    } else if (state.mode === 'country') {
+                        const cc = state.selectedCountry;
+                        if (forceCountry || !state.loadedCountries.has(cc)) {
+                            const rows = await fetchCountryFromSupabase(cc);
+                            if (reqId !== syncRequestId) return;
+                            const others = state.events.filter((e) => e.country_code !== cc);
+                            state.events = [...others, ...rows.filter((r) => r.event_type !== 'regional')];
+                            const otherRegs = state.regionals.filter((r) => r.country_code !== cc);
+                            state.regionals = [...otherRegs, ...rows.filter((r) => r.event_type === 'regional')];
+                            state.loadedCountries.add(cc);
+                        }
+                    } else {
+                        const rows = await fetchNearbyFromSupabase(state.origin.lat, state.origin.lng, state.radiusKm);
+                        if (reqId !== syncRequestId) return;
+                        state.regionals = rows.filter((r) => r.event_type === 'regional');
+                        state.events = rows.filter((r) => r.event_type !== 'regional');
+                    }
+
+                    state.isSupabaseConnected = true;
+                    refreshAll();
+                    if (fitCamera) {
+                        fitCameraToActiveScope(true);
+                    }
+                } catch (err) {
+                    if (reqId === syncRequestId) {
+                        console.error('[OP TCG+ Map] Erreur Supabase :', err);
+                        state.isSupabaseConnected = false;
+                        state.events = [];
+                        state.regionals = [];
+                        refreshAll();
+                        showToast('Impossible de joindre la base des tournois pour le moment.');
+                    }
+                } finally {
+                    if (reqId === syncRequestId) {
+                        state.isLoadingData = false;
+                        updateDbBadgeUI();
+                    }
+                }
+            }
+
+            function updateDbBadgeUI() {
+                const badge = document.getElementById('dbStatusBadge');
+                const lastUpdateEl = document.getElementById('lastUpdateText');
+
+                if (badge) {
+                    if (state.isSupabaseConnected) {
+                        badge.className = 'text-xs font-extrabold text-emerald-600 dark:text-emerald-400 shrink-0';
+                        badge.textContent = 'en ligne';
+                    } else if (state.isLoadingData) {
+                        badge.className = 'text-xs font-extrabold text-slate-400 dark:text-slate-500 shrink-0';
+                        badge.textContent = 'connexion...';
+                    } else {
+                        badge.className = 'text-xs font-extrabold text-red-600 dark:text-red-400 shrink-0';
+                        badge.textContent = 'hors ligne';
+                    }
+                }
+
+                if (lastUpdateEl) {
+                    const label = state.isSupabaseConnected ? formatLastUpdateLabel(state.lastUpdatedAt) : '';
+                    if (label) {
+                        lastUpdateEl.textContent = label;
+                        lastUpdateEl.classList.remove('hidden');
+                    } else {
+                        lastUpdateEl.textContent = '';
+                        lastUpdateEl.classList.add('hidden');
+                    }
+                }
+            }
+
+            // =====================================================================
+            // CARTE LEAFLET + TUILES ESRI HTTPS SANS CLÉ API
+            // =====================================================================
+            const ESRI_TILES = {
+                topo: {
+                    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+                    attribution: 'Tiles &copy; Esri'
+                },
+                street: {
+                    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+                    attribution: 'Tiles &copy; Esri'
+                },
+                sat: {
+                    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+                    refUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+                    attribution: 'Tiles &copy; Esri'
+                },
+                dark: {
+                    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+                    refUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+                    attribution: 'Tiles &copy; Esri'
+                }
+            };
+
+            function applyBasemapLayers() {
+                if (!map) return;
+                if (activeBaseLayer) {
+                    map.removeLayer(activeBaseLayer);
+                    activeBaseLayer = null;
+                }
+                if (activeReferenceLayer) {
+                    map.removeLayer(activeReferenceLayer);
+                    activeReferenceLayer = null;
+                }
+
+                const cfg = state.darkMode ? ESRI_TILES.dark : (ESRI_TILES[state.basemapKey] || ESRI_TILES.topo);
+
+                activeBaseLayer = L.tileLayer(cfg.url, {
+                    maxZoom: 19,
+                    attribution: cfg.attribution
+                }).addTo(map);
+
+                if (cfg.refUrl) {
+                    activeReferenceLayer = L.tileLayer(cfg.refUrl, {
+                        maxZoom: 19,
+                        pane: 'overlayPane'
+                    }).addTo(map);
+                }
+
+                document.querySelectorAll('.basemap-btn').forEach((btn) => {
+                    const key = btn.getAttribute('data-basemap');
+                    const isActive = !state.darkMode && key === state.basemapKey;
+                    btn.className = isActive
+                        ? 'basemap-btn px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold bg-slate-900 text-white dark:bg-white dark:text-slate-900 transition-all'
+                        : 'basemap-btn px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-all';
+                });
+
+                const iconEl = document.getElementById('darkModeIcon');
+                if (iconEl) {
+                    iconEl.className = state.darkMode ? 'fa-solid fa-sun text-sm' : 'fa-solid fa-moon text-sm';
+                }
+            }
+
+            function clearCenterPreview() {
+                if (centerPreviewPin && map) {
+                    map.removeLayer(centerPreviewPin);
+                    centerPreviewPin = null;
+                }
+            }
+
+            function updateCenterPreviewOnMove() {
+                if (!map || isProgrammaticMove) return;
+                const center = map.getCenter();
+
+                if (!centerPreviewPin) {
+                    centerPreviewPin = L.marker([center.lat, center.lng], {
+                        interactive: false,
+                        zIndexOffset: 960,
+                        icon: L.divIcon({
+                            html: `
+                                <div class="center-search-pin">
+                                    <div class="center-search-pin-body">
+                                        <i class="fa-solid fa-location-dot center-search-pin-icon"></i>
+                                    </div>
+                                    <div class="center-search-pin-shadow"></div>
+                                </div>
+                            `,
+                            className: '',
+                            iconSize: [38, 46],
+                            iconAnchor: [19, 39]
+                        })
+                    }).addTo(map);
+                } else {
+                    centerPreviewPin.setLatLng([center.lat, center.lng]);
+                }
+            }
+
+            function initMap() {
+                map = L.map('map', {
+                    center: [state.origin.lat, state.origin.lng],
+                    zoom: 9,
+                    zoomControl: false,
+                    worldCopyJump: true
+                });
+
+                applyBasemapLayers();
+
+                // Bulles de regroupement : affiche uniquement le nombre de boutiques
+                storeClusterGroup = L.markerClusterGroup({
+                    maxClusterRadius: 42,
+                    spiderfyOnMaxZoom: true,
+                    showCoverageOnHover: false,
+                    iconCreateFunction: function (cluster) {
+                        const markers = cluster.getAllChildMarkers();
+                        let hasFeaturedStore = false;
+                        markers.forEach((m) => {
+                            if (m.options.isFeaturedStore) hasFeaturedStore = true;
+                        });
+                        const featuredClass = hasFeaturedStore ? 'is-featured-cluster' : '';
+                        const storeCount = markers.length;
+                        return L.divIcon({
+                            html: `<div class="op-cluster-bubble ${featuredClass}" title="${storeCount} boutique${storeCount > 1 ? 's' : ''}${hasFeaturedStore ? ' • Événement majeur' : ''}"><span>${storeCount}</span></div>`,
+                            className: '',
+                            iconSize: [40, 40],
+                            iconAnchor: [20, 20]
+                        });
+                    }
+                });
+                map.addLayer(storeClusterGroup);
+
+                regionalLayerGroup = L.layerGroup().addTo(map);
+
+                const onUserMapMoveEnd = () => {
+                    if (isProgrammaticMove) return;
+                    updateCenterPreviewOnMove();
+                    document.getElementById('searchAreaFloatingWrap').classList.remove('hidden');
+                };
+
+                map.on('move', () => {
+                    if (isProgrammaticMove || !centerPreviewPin) return;
+                    updateCenterPreviewOnMove();
+                });
+                map.on('dragend', onUserMapMoveEnd);
+                map.on('zoomend', onUserMapMoveEnd);
+            }
+
+            // =====================================================================
+            // FILTRAGE & REGROUPEMENT DES DONNÉES
+            // =====================================================================
+            function computeFilteredData() {
+                const isRadiusActive =
+                    state.mode === 'around' ||
+                    (state.mode === 'country' && state.useRadiusInCountry);
+
+                const q = state.textQuery.trim().toLowerCase();
+                const storesMap = new Map();
+
+                if (state.mode !== 'regionals' && state.categoryFilter !== 'regional') {
+                    state.events.forEach((ev) => {
+                        if (!matchesDateFilter(ev, state.dateFilter)) return;
+                        if (!Number.isFinite(ev.lat) || !Number.isFinite(ev.lng)) return;
+
+                        if (state.mode === 'country' && ev.country_code !== state.selectedCountry) {
+                            return;
+                        }
+
+                        const distKm = ev.distance_km != null && state.mode === 'around'
+                            ? ev.distance_km
+                            : haversineKm(state.origin.lat, state.origin.lng, ev.lat, ev.lng);
+
+                        if (isRadiusActive && distKm > state.radiusKm) {
+                            return;
+                        }
+
+                        const cat = classifyEventCategory(ev);
+                        const feeInfo = formatFee(ev.entry_fee, ev.currency_code);
+
+                        if (state.categoryFilter === 'store' && cat !== 'store') return;
+                        if (state.categoryFilter === 'release' && cat !== 'release') return;
+                        if (state.categoryFilter === 'special' && cat !== 'special') return;
+
+                        if (q) {
+                            const countryFull = getCountryDisplayName(ev.country_code);
+                            const hay = `${ev.organizer_name} ${ev.city} ${ev.postcode} ${ev.street_address} ${ev.title} ${ev.excerpt} ${countryFull}`.toLowerCase();
+                            if (!hay.includes(q)) return;
+                        }
+
+                        const storeKey = `store:${ev.store_id || ev.organizer_name}`;
+                        if (state.onlyFavorites && !state.favoriteStores.has(storeKey)) {
+                            return;
+                        }
+                        if (!storesMap.has(storeKey)) {
+                            storesMap.set(storeKey, {
+                                itemType: 'store',
+                                itemKey: storeKey,
+                                store_id: storeKey,
+                                organizer_name: ev.organizer_name,
+                                country_code: ev.country_code,
+                                city: ev.city,
+                                postcode: ev.postcode || '',
+                                street_address: ev.street_address || '',
+                                phone_number: ev.phone_number || '',
+                                organizer_url: ev.organizer_url || '',
+                                organizer_sns_url: ev.organizer_sns_url || '',
+                                lat: ev.lat,
+                                lng: ev.lng,
+                                distKm,
+                                isFavorite: state.favoriteStores.has(storeKey),
+                                hasFeaturedEvent: false,
+                                events: []
+                            });
+                        }
+                        const storeObj = storesMap.get(storeKey);
+                        if (isFeaturedStoreEvent(ev)) {
+                            storeObj.hasFeaturedEvent = true;
+                        }
+                        storeObj.events.push({
+                            ...ev,
+                            category: cat,
+                            feeInfo,
+                            isPastStart: isEventStarted(ev)
+                        });
+                    });
+                }
+
+                const stores = Array.from(storesMap.values()).map((s) => {
+                    s.events.sort((a, b) => parseTimestampSafe(a.start_datetime) - parseTimestampSafe(b.start_datetime));
+                    s.allEventsPastStart = s.events.length > 0 && s.events.every((e) => Boolean(e.isPastStart));
+                    return s;
+                });
+
+                const regionals = [];
+                const allowRegionalsByCat =
+                    !state.onlyFavorites &&
+                    (state.mode === 'regionals' ||
+                    state.categoryFilter === 'all' ||
+                    state.categoryFilter === 'regional');
+
+                if (allowRegionalsByCat) {
+                    state.regionals.forEach((reg) => {
+                        if (!matchesDateFilter(reg, state.dateFilter)) return;
+                        if (!Number.isFinite(reg.lat) || !Number.isFinite(reg.lng)) return;
+
+                        if (state.mode === 'country' && reg.country_code !== state.selectedCountry) {
+                            return;
+                        }
+                        if (
+                            state.mode === 'regionals' &&
+                            state.selectedRegionContinent !== 'ALL' &&
+                            getContinentGroup(reg.country_code) !== state.selectedRegionContinent
+                        ) {
+                            return;
+                        }
+
+                        const distKm = haversineKm(state.origin.lat, state.origin.lng, reg.lat, reg.lng);
+                        if (isRadiusActive && distKm > state.radiusKm) {
+                            return;
+                        }
+
+                        if (q) {
+                            const countryFull = getCountryDisplayName(reg.country_code);
+                            const hay = `${reg.title} ${reg.city} ${reg.venue} ${reg.organizer_name} ${reg.side_events} ${countryFull}`.toLowerCase();
+                            if (!hay.includes(q)) return;
+                        }
+
+                        regionals.push({
+                            ...reg,
+                            itemType: 'regional',
+                            itemKey: `reg:${reg.id}`,
+                            distKm,
+                            isPastStart: isEventStarted(reg)
+                        });
+                    });
+                }
+
+                // Tri des Régionaux : par distance si un rayon est actif, sinon par prochaine date puis par ville
+                regionals.sort((a, b) => {
+                    if (isRadiusActive) {
+                        return a.distKm - b.distKm;
+                    }
+                    const diffTs = parseTimestampSafe(a.start_datetime) - parseTimestampSafe(b.start_datetime);
+                    if (diffTs !== 0) return diffTs;
+                    return String(a.city || '').localeCompare(String(b.city || ''), 'fr', { sensitivity: 'base' });
+                });
+
+                // Tri des boutiques : favoris toujours en tête, puis distance ou prochaine date/ville
+                stores.sort((a, b) => {
+                    if (a.isFavorite !== b.isFavorite) {
+                        return a.isFavorite ? -1 : 1;
+                    }
+                    if (isRadiusActive) {
+                        return a.distKm - b.distKm;
+                    }
+                    const nextTsA = parseTimestampSafe(a.events[0]?.start_datetime);
+                    const nextTsB = parseTimestampSafe(b.events[0]?.start_datetime);
+                    if (nextTsA !== nextTsB) return nextTsA - nextTsB;
+                    const cmpCity = String(a.city || '').localeCompare(String(b.city || ''), 'fr', { sensitivity: 'base' });
+                    if (cmpCity !== 0) return cmpCity;
+                    return a.organizer_name.localeCompare(b.organizer_name, 'fr', { sensitivity: 'base' });
+                });
+
+                const totalStoreEvents = stores.reduce((acc, s) => acc + s.events.length, 0);
+                const favStores = stores.filter((s) => s.isFavorite);
+                const nonFavStores = stores.filter((s) => !s.isFavorite);
+
+                return {
+                    isRadiusActive,
+                    stores,
+                    regionals,
+                    totalStoreEvents,
+                    combined: state.mode === 'regionals'
+                        ? [...regionals]
+                        : [...favStores, ...regionals, ...nonFavStores]
+                };
+            }
+
+            // =====================================================================
+            // RENDU CARTE & INTERFACE
+            // =====================================================================
+            function renderMapElements(data) {
+                if (!map) return;
+
+                if (data.isRadiusActive) {
+                    if (!radiusCircle) {
+                        radiusCircle = L.circle([state.origin.lat, state.origin.lng], {
+                            radius: state.radiusKm * 1000,
+                            color: '#2563eb',
+                            weight: 2,
+                            dashArray: '6, 6',
+                            fillColor: '#3b82f6',
+                            fillOpacity: state.darkMode ? 0.14 : 0.09,
+                            interactive: false
+                        }).addTo(map);
+                    } else {
+                        radiusCircle.setLatLng([state.origin.lat, state.origin.lng]);
+                        radiusCircle.setRadius(state.radiusKm * 1000);
+                        radiusCircle.setStyle({ fillOpacity: state.darkMode ? 0.14 : 0.09 });
+                    }
+
+                    if (!originMarker) {
+                        originMarker = L.marker([state.origin.lat, state.origin.lng], {
+                            icon: L.divIcon({
+                                html: `<div class="origin-radar-dot" title="${escapeHtml(state.origin.label)}"></div>`,
+                                className: '',
+                                iconSize: [18, 18],
+                                iconAnchor: [9, 9]
+                            }),
+                            zIndexOffset: 900
+                        }).addTo(map);
+                    } else {
+                        originMarker.setLatLng([state.origin.lat, state.origin.lng]);
+                    }
+                } else {
+                    if (radiusCircle) {
+                        map.removeLayer(radiusCircle);
+                        radiusCircle = null;
+                    }
+                    if (originMarker) {
+                        map.removeLayer(originMarker);
+                        originMarker = null;
+                    }
+                }
+
+                storeClusterGroup.clearLayers();
+                const storeMarkers = data.stores.map((store) => {
+                    const isSel = state.selectedItemKey === store.itemKey;
+                    const isFeat = Boolean(store.hasFeaturedEvent);
+                    const marker = L.marker([store.lat, store.lng], {
+                        isFeaturedStore: isFeat,
+                        icon: L.divIcon({
+                            html: `
+                                <div class="store-pin-wrapper ${isSel ? 'is-selected' : ''} ${isFeat ? 'is-featured' : ''}">
+                                    <div class="store-pin-body">
+                                        <i class="fa-solid fa-store store-pin-icon"></i>
+                                    </div>
+                                </div>
+                            `,
+                            className: '',
+                            iconSize: [36, 36],
+                            iconAnchor: [18, 34]
+                        })
+                    });
+
+                    const countryName = getCountryDisplayName(store.country_code);
+                    const locationSuffix = [store.city, countryName].filter(Boolean).join(', ');
+                    const distOrNextTooltip = data.isRadiusActive
+                        ? ` • ${store.distKm.toFixed(1)} km`
+                        : (store.events[0] ? ` • ${escapeHtml(formatDateTimeFr(store.events[0].start_datetime))}` : '');
+
+                    marker.bindTooltip(
+                        `<strong>${escapeHtml(store.organizer_name)}</strong>${locationSuffix ? ` • ${escapeHtml(locationSuffix)}` : ''}${isFeat ? ' • <span style="color:#d97706">Événement majeur boutique</span>' : ''}<br/>${store.events.length} tournoi${store.events.length > 1 ? 's' : ''}${distOrNextTooltip}`,
+                        { direction: 'top', offset: [0, -28] }
+                    );
+
+                    marker.on('click', () => openItemDetail(store.itemKey, true));
+                    return marker;
+                });
+                storeClusterGroup.addLayers(storeMarkers);
+
+                regionalLayerGroup.clearLayers();
+                data.regionals.forEach((reg) => {
+                    const isSel = state.selectedItemKey === reg.itemKey;
+                    const regCountryName = getCountryDisplayName(reg.country_code);
+                    const regLoc = [reg.city, regCountryName].filter(Boolean).join(', ');
+                    const marker = L.marker([reg.lat, reg.lng], {
+                        zIndexOffset: 1000,
+                        icon: L.divIcon({
+                            html: `
+                                <div class="regional-pin-wrapper ${isSel ? 'is-selected' : ''}">
+                                    <div class="regional-pin-halo"></div>
+                                    <div class="regional-pin-body">
+                                        <i class="fa-solid fa-crown regional-pin-icon"></i>
+                                    </div>
+                                </div>
+                            `,
+                            className: '',
+                            iconSize: [48, 48],
+                            iconAnchor: [24, 44]
+                        })
+                    });
+
+                    marker.bindTooltip(
+                        `<strong>RÉGIONAL${regLoc ? ` • ${escapeHtml(regLoc)}` : ''}</strong><br/>${escapeHtml(reg.venue)} • ${escapeHtml(formatDateTimeFr(reg.start_datetime))}`,
+                        { direction: 'top', offset: [0, -36] }
+                    );
+
+                    marker.on('click', () => openItemDetail(reg.itemKey, true));
+                    regionalLayerGroup.addLayer(marker);
+                });
+            }
+
+            function syncSliderControlsUI() {
+                const km = Math.max(5, Math.min(500, Math.round(state.radiusKm)));
+                const pct = (((km - 5) / (500 - 5)) * 100).toFixed(2) + '%';
+
+                const s1 = document.getElementById('aroundRangeSlider');
+                const n1 = document.getElementById('aroundRadiusNumber');
+                const s2 = document.getElementById('countryRangeSlider');
+                const n2 = document.getElementById('countryRadiusNumber');
+
+                if (s1) {
+                    s1.value = km;
+                    s1.style.setProperty('--slider-pct', pct);
+                }
+                if (n1 && document.activeElement !== n1) n1.value = km;
+
+                if (s2) {
+                    s2.value = km;
+                    s2.style.setProperty('--slider-pct', pct);
+                }
+                if (n2 && document.activeElement !== n2) n2.value = km;
+            }
+
+            function renderCountryDropdown() {
+                const selectEl = document.getElementById('countrySelect');
+                if (!selectEl) return;
+
+                const availableCountries = getAvailableCountriesList();
+                if (availableCountries.length > 0 && !availableCountries.some((c) => c.code === state.selectedCountry)) {
+                    state.selectedCountry = availableCountries[0].code;
+                }
+
+                selectEl.innerHTML = availableCountries.map((c) => {
+                    const isSelected = c.code === state.selectedCountry ? 'selected' : '';
+                    return `<option value="${escapeHtml(c.code)}" ${isSelected}>${escapeHtml(c.name)}</option>`;
+                }).join('');
+            }
+
+            function updateModeTabsAndSummaryUI(data) {
+                const btnAround = document.getElementById('tabModeAround');
+                const btnCountry = document.getElementById('tabModeCountry');
+                const btnReg = document.getElementById('tabModeRegionals');
+
+                btnAround.className = state.mode === 'around'
+                    ? 'flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-extrabold bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm border border-blue-200 dark:border-slate-700 transition-all'
+                    : 'flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-all';
+
+                btnCountry.className = state.mode === 'country'
+                    ? 'flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-extrabold bg-white dark:bg-slate-900 text-red-600 dark:text-red-400 shadow-sm border border-red-200 dark:border-slate-700 transition-all'
+                    : 'flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-all';
+
+                btnReg.className = state.mode === 'regionals'
+                    ? 'flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-black bg-gradient-to-r from-yellow-300 via-amber-400 to-amber-500 text-amber-950 shadow-md ring-2 ring-amber-500 transition-all'
+                    : 'flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-extrabold bg-gradient-to-r from-amber-200 via-yellow-300 to-amber-400 text-amber-950 shadow-sm border border-amber-400/80 transition-all';
+
+                document.getElementById('panelModeAround').classList.toggle('hidden', state.mode !== 'around');
+                document.getElementById('panelModeCountry').classList.toggle('hidden', state.mode !== 'country');
+                document.getElementById('panelModeRegionals').classList.toggle('hidden', state.mode !== 'regionals');
+
+                document.getElementById('countryRadiusCheckbox').checked = state.useRadiusInCountry;
+                document.getElementById('countryRadiusBox').classList.toggle('hidden', !state.useRadiusInCountry);
+                document.getElementById('countryOriginLabel').textContent = `Centre : ${state.origin.label}`;
+
+                syncSliderControlsUI();
+                renderCountryDropdown();
+
+                const summaryEl = document.getElementById('resultsSummaryText');
+                const countryNames = Array.from(new Set(
+                    data.combined.map((x) => getCountryDisplayName(x.country_code)).filter(Boolean)
+                ));
+                const badgeCountries = countryNames.length ? countryNames.join(' • ') : '';
+
+                if (state.mode === 'regionals') {
+                    summaryEl.innerHTML = `<span class="text-amber-700 dark:text-amber-400 font-extrabold">${data.regionals.length} Régionaux à venir</span>${badgeCountries ? ` • <span class="text-slate-500 dark:text-slate-400">${escapeHtml(badgeCountries)}</span>` : ''}`;
+                } else {
+                    summaryEl.innerHTML = `<strong>${data.stores.length}</strong> boutique${data.stores.length > 1 ? 's' : ''} (${data.totalStoreEvents} tourn.) • <span class="text-amber-600 dark:text-amber-400 font-extrabold">${data.regionals.length} Rég.</span>${badgeCountries ? ` • <span class="text-blue-600 dark:text-blue-400 font-bold">${escapeHtml(badgeCountries)}</span>` : ''}`;
+                }
+            }
+
+            function renderResultsList(data) {
+                const container = document.getElementById('resultsListContainer');
+                if (!container) return;
+
+                if (data.combined.length === 0) {
+                    const noFavsYet = state.onlyFavorites && state.favoriteStores.size === 0;
+                    const isOffline = !state.isSupabaseConnected && !state.isLoadingData;
+
+                    container.innerHTML = `
+                        <div class="p-6 text-center rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-dashed border-slate-300 dark:border-slate-700 space-y-3 my-4">
+                            <div class="w-12 h-12 mx-auto rounded-2xl bg-slate-200/80 dark:bg-slate-700 text-slate-500 flex items-center justify-center">
+                                <i class="fa-solid ${isOffline ? 'fa-plug-circle-xmark text-red-500' : (noFavsYet ? 'fa-star text-amber-500' : 'fa-compass-drafting')} text-lg"></i>
+                            </div>
+                            <div>
+                                <h3 class="text-sm font-extrabold text-slate-900 dark:text-white">
+                                    ${state.isLoadingData
+                                        ? 'Chargement des tournois...'
+                                        : (isOffline ? 'Base de données hors ligne' : (noFavsYet ? 'Aucune boutique en favori' : 'Aucun tournoi à venir ici'))}
+                                </h3>
+                                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                                    ${state.isLoadingData
+                                        ? 'Connexion à la base des tournois en cours.'
+                                        : (isOffline
+                                            ? 'Impossible de joindre la base de données pour le moment.'
+                                            : (noFavsYet
+                                                ? "Clique sur l'étoile ⭐ d'une boutique dans la liste ou sur sa fiche pour la retrouver ici rapidement."
+                                                : "Agrandis le rayon avec le curseur (jusqu'à 500 km) ou réinitialise les filtres."))}
+                                </p>
+                            </div>
+                            ${!state.isLoadingData ? `
+                                <div class="flex flex-wrap justify-center gap-2">
+                                    ${isOffline ? `
+                                        <button id="emptyRetrySyncBtn" type="button" class="px-3.5 py-2 rounded-xl text-xs font-extrabold bg-red-600 hover:bg-red-700 text-white">
+                                            Réessayer la connexion
+                                        </button>
+                                    ` : `
+                                        ${!noFavsYet && data.isRadiusActive && state.radiusKm < 250 ? `
+                                            <button id="emptyExpandBtn" type="button" class="px-3.5 py-2 rounded-xl text-xs font-extrabold bg-blue-600 hover:bg-blue-700 text-white">
+                                                Élargir à 250 km
+                                            </button>
+                                        ` : ''}
+                                        <button id="emptyResetFiltersBtn" type="button" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200">
+                                            Réinitialiser les filtres
+                                        </button>
+                                    `}
+                                </div>
+                            ` : ''}
+                        </div>
+                    `;
+                    document.getElementById('emptyRetrySyncBtn')?.addEventListener('click', () => syncDataFromBackend({ fitCamera: true, forceCountry: true }));
+                    document.getElementById('emptyExpandBtn')?.addEventListener('click', () => applyRadiusChange(250, true));
+                    document.getElementById('emptyResetFiltersBtn')?.addEventListener('click', () => {
+                        state.categoryFilter = 'all';
+                        state.dateFilter = 'all';
+                        state.onlyFavorites = false;
+                        state.textQuery = '';
+                        document.getElementById('textFilterInput').value = '';
+                        updateCategoryChipsUI();
+                        updateDateChipsUI();
+                        updateFavoritesFilterBtnUI();
+                        refreshAll();
+                    });
+                    return;
+                }
+
+                const cardsHtml = data.combined.map((item) => {
+                    if (item.itemType === 'regional') {
+                        const countryName = getCountryDisplayName(item.country_code);
+                        const regBadgeText = countryName ? `${countryName} • RÉGIONAL` : 'RÉGIONAL';
+                        const isMutedToday = state.dateFilter === 'today' && item.isPastStart;
+                        return `
+                            <article
+                                data-item-key="${escapeHtml(item.itemKey)}"
+                                class="result-card cursor-pointer p-3.5 rounded-2xl bg-gradient-to-br from-amber-50 via-yellow-50/80 to-amber-100/70 dark:from-amber-950/50 dark:via-slate-900 dark:to-amber-900/25 border-2 border-amber-400/90 dark:border-amber-600/80 shadow-sm hover:shadow-md transition-all space-y-2 ${isMutedToday ? 'opacity-60 grayscale-[35%] hover:opacity-90' : ''}"
+                            >
+                                <div class="flex items-start justify-between gap-2">
+                                    <div class="min-w-0">
+                                        <div class="flex items-center flex-wrap gap-1.5 mb-1">
+                                            <span class="px-1.5 py-0.5 rounded-md text-[10px] font-black bg-amber-900 text-amber-100">${escapeHtml(regBadgeText)}</span>
+                                            ${isMutedToday
+                                                ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300">Heure dépassée</span>`
+                                                : `<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-600 text-white">À VENIR</span>`}
+                                            ${item.is_over_max_join_count ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-orange-100 text-orange-800 dark:bg-orange-950/90 dark:text-orange-300 border border-orange-300/80 dark:border-orange-700">Complet / Liste d'attente</span>` : ''}
+                                            ${data.isRadiusActive ? `<span class="text-[11px] font-extrabold text-blue-700 dark:text-blue-300">${item.distKm.toFixed(1)} km</span>` : ''}
+                                        </div>
+                                        <h3 class="text-sm font-black text-slate-900 dark:text-white leading-snug">${escapeHtml(item.title)}</h3>
+                                    </div>
+                                    <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-yellow-300 to-amber-500 text-amber-950 flex items-center justify-center shrink-0 shadow-sm">
+                                        <i class="fa-solid fa-crown text-sm"></i>
+                                    </div>
+                                </div>
+
+                                <div class="text-xs text-slate-700 dark:text-slate-300 space-y-1">
+                                    <p class="font-bold flex items-center gap-1.5">
+                                        <i class="fa-regular fa-calendar-check text-amber-600 dark:text-amber-400"></i>
+                                        <span>${escapeHtml(formatDateTimeFr(item.start_datetime))} • ${escapeHtml(item.organizer_name)}</span>
+                                    </p>
+                                    <p class="text-[11px] text-slate-600 dark:text-slate-400 truncate">
+                                        <i class="fa-solid fa-building-columns text-amber-600 mr-1"></i>${escapeHtml(item.venue)} — ${escapeHtml(item.city)}
+                                    </p>
+                                </div>
+
+                                ${item.side_events ? `
+                                    <div class="pt-1 flex items-center justify-between text-[11px] font-bold text-amber-900 dark:text-amber-300">
+                                        <span class="truncate"><i class="fa-solid fa-gem mr-1"></i>${escapeHtml(item.side_events)}</span>
+                                        <span class="shrink-0 ml-2 underline">Détails &rarr;</span>
+                                    </div>
+                                ` : ''}
+                            </article>
+                        `;
+                    }
+
+                    const groupedEvents = groupRecurringStoreEvents(item.events);
+                    const previewEvents = groupedEvents.slice(0, 3).map((grp) => {
+                        const isGrpMutedToday = state.dateFilter === 'today' && grp.allPastStart;
+                        const feeBadgeClass = grp.feeInfo.isTbd
+                            ? 'text-slate-500 dark:text-slate-400 italic font-medium'
+                            : 'text-slate-800 dark:text-slate-200 font-bold';
+                        const countBadge = grp.occurrences.length > 1
+                            ? `<span class="ml-1.5 px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300 text-[10px] font-extrabold">${grp.occurrences.length} dates</span>`
+                            : '';
+                        const fullBadge = grp.allFull
+                            ? `<span class="ml-1.5 px-1.5 py-0.5 rounded bg-orange-100 text-orange-800 dark:bg-orange-950/80 dark:text-orange-300 text-[10px] font-extrabold">Complet / Liste d'attente</span>`
+                            : (grp.anyFull ? `<span class="ml-1.5 px-1.5 py-0.5 rounded bg-orange-50 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300 text-[10px] font-bold">Liste d'attente</span>` : '');
+                        const pastTodayBadge = isGrpMutedToday
+                            ? `<span class="ml-1.5 px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300 text-[10px] font-bold">Heure dépassée</span>`
+                            : '';
+                        return `
+                            <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-100/90 dark:bg-slate-800/90 text-[11px] ${isGrpMutedToday ? 'opacity-55 grayscale' : ''}">
+                                <span class="truncate font-medium text-slate-700 dark:text-slate-200">${escapeHtml(grp.title)}${countBadge}${fullBadge}${pastTodayBadge}</span>
+                                <span class="shrink-0 ${feeBadgeClass}">${escapeHtml(grp.feeInfo.text)}</span>
+                            </div>
+                        `;
+                    }).join('');
+
+                    const goldCardClasses = item.hasFeaturedEvent
+                        ? 'bg-gradient-to-br from-amber-50/90 via-white to-amber-50/50 dark:from-amber-950/35 dark:via-slate-900 dark:to-amber-950/20 border-2 border-amber-400/90 dark:border-amber-600/80'
+                        : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800';
+
+                    const isStoreMutedToday = state.dateFilter === 'today' && item.allEventsPastStart;
+                    const countryName = getCountryDisplayName(item.country_code);
+                    const cityCountryLabel = [item.city, countryName].filter(Boolean).join(' • ') || 'Boutique locale';
+                    const nextDateLabel = item.events[0] ? formatDateTimeFr(item.events[0].start_datetime) : '';
+
+                    return `
+                        <article
+                            data-item-key="${escapeHtml(item.itemKey)}"
+                            class="result-card cursor-pointer p-3.5 rounded-2xl ${goldCardClasses} hover:border-red-400 dark:hover:border-red-500 shadow-sm hover:shadow-md transition-all space-y-2 ${isStoreMutedToday ? 'opacity-60 hover:opacity-90' : ''}"
+                        >
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="min-w-0">
+                                    <div class="flex items-center flex-wrap gap-1.5 mb-0.5">
+                                        <span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-slate-900 text-white dark:bg-slate-700">${escapeHtml(cityCountryLabel)}</span>
+                                        ${item.isFavorite ? `<span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300 border border-amber-300/70 dark:border-amber-700/60"><i class="fa-solid fa-star text-amber-500 mr-1"></i>Favori</span>` : ''}
+                                        ${item.hasFeaturedEvent ? `<span class="px-1.5 py-0.5 rounded-md text-[10px] font-black bg-amber-400 text-amber-950"><i class="fa-solid fa-store mr-1"></i>Treasure Cup / Spécial</span>` : ''}
+                                        ${data.isRadiusActive
+                                            ? `<span class="text-[11px] font-extrabold text-blue-600 dark:text-blue-400">${item.distKm.toFixed(1)} km</span>`
+                                            : (nextDateLabel ? `<span class="text-[10px] font-bold text-slate-500 dark:text-slate-400"><i class="fa-regular fa-clock mr-1"></i>${escapeHtml(nextDateLabel)}</span>` : '')}
+                                    </div>
+                                    <h3 class="text-sm font-extrabold text-slate-900 dark:text-white truncate">${escapeHtml(item.organizer_name)}</h3>
+                                    <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                        <i class="fa-solid fa-location-dot ${item.hasFeaturedEvent ? 'text-amber-500' : 'text-red-500'} mr-1"></i>${escapeHtml(item.street_address)} ${escapeHtml(item.postcode)}
+                                    </p>
+                                </div>
+                                <div class="flex items-center gap-1.5 shrink-0">
+                                    <button
+                                        type="button"
+                                        data-fav-store-key="${escapeHtml(item.itemKey)}"
+                                        title="${item.isFavorite ? 'Retirer des favoris' : 'Mettre cette boutique en favori'}"
+                                        class="fav-store-btn w-7 h-7 rounded-full flex items-center justify-center border transition-all active:scale-90 ${item.isFavorite ? 'bg-amber-100 border-amber-400 text-amber-500 dark:bg-amber-950/80 dark:border-amber-600 dark:text-amber-400 shadow-sm' : 'bg-slate-100 border-slate-200 text-slate-400 hover:text-amber-500 hover:border-amber-300 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-500'}"
+                                    >
+                                        <i class="${item.isFavorite ? 'fa-solid' : 'fa-regular'} fa-star text-xs"></i>
+                                    </button>
+                                    <span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold ${item.hasFeaturedEvent ? 'bg-amber-500 text-amber-950' : 'bg-red-600 text-white'} shadow-sm">
+                                        ${item.events.length} tournoi${item.events.length > 1 ? 's' : ''}
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div class="space-y-1">
+                                ${previewEvents}
+                            </div>
+                        </article>
+                    `;
+                }).join('');
+
+                container.innerHTML = cardsHtml;
+
+                container.querySelectorAll('.fav-store-btn').forEach((favBtn) => {
+                    favBtn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        const storeKey = favBtn.getAttribute('data-fav-store-key');
+                        toggleFavoriteStore(storeKey);
+                    });
+                });
+
+                container.querySelectorAll('.result-card').forEach((card) => {
+                    card.addEventListener('click', () => {
+                        const key = card.getAttribute('data-item-key');
+                        openItemDetail(key, true);
+                    });
+                });
+            }
+
+            // =====================================================================
+            // TIROIR DE DÉTAILS
+            // =====================================================================
+            function openItemDetail(itemKey, flyToPin) {
+                state.selectedItemKey = itemKey;
+                const data = computeFilteredData();
+
+                let item = data.combined.find((x) => x.itemKey === itemKey);
+                if (!item && itemKey.startsWith('reg:')) {
+                    const rawReg = state.regionals.find((r) => `reg:${r.id}` === itemKey);
+                    if (rawReg) {
+                        item = {
+                            ...rawReg,
+                            itemType: 'regional',
+                            itemKey,
+                            distKm: haversineKm(state.origin.lat, state.origin.lng, rawReg.lat, rawReg.lng),
+                            isPastStart: isEventStarted(rawReg)
+                        };
+                    }
+                } else if (!item && itemKey.startsWith('store:')) {
+                    const storeEvents = state.events
+                        .filter((ev) => `store:${ev.store_id || ev.organizer_name}` === itemKey && matchesDateFilter(ev, state.dateFilter))
+                        .map((ev) => ({
+                            ...ev,
+                            category: classifyEventCategory(ev),
+                            feeInfo: formatFee(ev.entry_fee, ev.currency_code),
+                            isPastStart: isEventStarted(ev)
+                        }))
+                        .sort((a, b) => parseTimestampSafe(a.start_datetime) - parseTimestampSafe(b.start_datetime));
+
+                    if (storeEvents.length > 0) {
+                        const first = storeEvents[0];
+                        item = {
+                            itemType: 'store',
+                            itemKey,
+                            store_id: itemKey,
+                            organizer_name: first.organizer_name,
+                            country_code: first.country_code,
+                            city: first.city,
+                            postcode: first.postcode || '',
+                            street_address: first.street_address || '',
+                            phone_number: first.phone_number || '',
+                            organizer_url: first.organizer_url || '',
+                            organizer_sns_url: first.organizer_sns_url || '',
+                            lat: first.lat,
+                            lng: first.lng,
+                            distKm: haversineKm(state.origin.lat, state.origin.lng, first.lat, first.lng),
+                            isFavorite: state.favoriteStores.has(itemKey),
+                            hasFeaturedEvent: storeEvents.some((e) => isFeaturedStoreEvent(e)),
+                            allEventsPastStart: storeEvents.every((e) => Boolean(e.isPastStart)),
+                            events: storeEvents
+                        };
+                    }
+                }
+
+                const drawer = document.getElementById('detailDrawer');
+                if (!item) {
+                    state.selectedItemKey = null;
+                    drawer.classList.add('hidden');
+                    return;
+                }
+
+                const sidebar = document.getElementById('sidebarPanel');
+                sidebar.classList.remove('hidden');
+                document.getElementById('openSidebarMobileBtn').classList.add('hidden');
+
+                if (flyToPin && map) {
+                    setProgrammaticMoveGuard(750);
+                    clearCenterPreview();
+                    document.getElementById('searchAreaFloatingWrap').classList.add('hidden');
+                    map.flyTo([item.lat, item.lng], Math.max(map.getZoom(), item.itemType === 'regional' ? 11 : 13), {
+                        duration: 0.65
+                    });
+                }
+
+                const gmapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(item.lat + ',' + item.lng)}`;
+                const fullCountry = getCountryDisplayName(item.country_code);
+
+                if (item.itemType === 'regional') {
+                    const regHeaderBadge = fullCountry ? `${fullCountry} • CHAMPIONSHIP 26-27` : 'CHAMPIONSHIP 26-27';
+                    const regDistSuffix = data.isRadiusActive ? ` • ${item.distKm.toFixed(1)} km` : '';
+                    const safeRegUrl = sanitizeExternalUrl(item.registration_url, OFFICIAL_REGIONALS_PAGE);
+
+                    drawer.innerHTML = `
+                        <div class="p-4 bg-gradient-to-br from-amber-400 via-amber-500 to-yellow-600 text-amber-950 space-y-3 shrink-0">
+                            <div class="flex items-center justify-between gap-2">
+                                <button id="closeDetailDrawerBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/90 hover:bg-white text-amber-950 text-xs font-extrabold shadow-sm">
+                                    <i class="fa-solid fa-arrow-left"></i>
+                                    <span>Retour à la liste</span>
+                                </button>
+                                <span class="px-2.5 py-1 rounded-full text-[11px] font-black bg-amber-950 text-amber-200">
+                                    ${escapeHtml(regHeaderBadge)}
+                                </span>
+                            </div>
+                            <div>
+                                <div class="flex items-center flex-wrap gap-1.5 mb-1">
+                                    ${item.is_over_max_join_count ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-950 text-orange-200"><i class="fa-solid fa-user-clock mr-1"></i>Complet / Liste d'attente</span>` : ''}
+                                    ${state.dateFilter === 'today' && item.isPastStart ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-white/80 text-slate-800">Heure dépassée</span>` : ''}
+                                </div>
+                                <h2 class="text-lg font-black leading-tight">${escapeHtml(item.title)}</h2>
+                                <p class="text-xs font-bold opacity-90 mt-0.5">${escapeHtml(item.venue)}${escapeHtml(regDistSuffix)}</p>
+                            </div>
+                        </div>
+
+                        <div class="p-4 space-y-4 flex-1">
+                            <div class="grid grid-cols-2 gap-2">
+                                <a href="${gmapsUrl}" target="_blank" rel="noopener noreferrer" class="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-extrabold bg-blue-600 hover:bg-blue-700 text-white shadow-sm">
+                                    <i class="fa-solid fa-diamond-turn-right"></i>
+                                    <span>Itinéraire Maps</span>
+                                </a>
+                                <a href="${escapeHtml(safeRegUrl)}" target="_blank" rel="noopener noreferrer" class="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-extrabold bg-amber-500 hover:bg-amber-600 text-amber-950 shadow-sm">
+                                    <i class="fa-solid fa-ticket"></i>
+                                    <span>Inscription / Infos</span>
+                                </a>
+                            </div>
+
+                            <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-2 text-xs">
+                                <div class="flex items-start gap-2.5">
+                                    <i class="fa-regular fa-calendar text-amber-500 mt-0.5"></i>
+                                    <div>
+                                        <div class="font-extrabold text-slate-900 dark:text-white">${escapeHtml(formatDateTimeFr(item.start_datetime))}</div>
+                                        <div class="text-slate-500 dark:text-slate-400">Organisateur (TO) : <strong>${escapeHtml(item.organizer_name)}</strong></div>
+                                    </div>
+                                </div>
+                                <div class="flex items-start gap-2.5">
+                                    <i class="fa-solid fa-location-dot text-red-500 mt-0.5"></i>
+                                    <div class="text-slate-700 dark:text-slate-300">${escapeHtml([item.street_address, item.city, fullCountry].filter(Boolean).join(', '))}</div>
+                                </div>
+                                ${item.max_join_count ? `
+                                    <div class="flex items-start gap-2.5">
+                                        <i class="fa-solid fa-users text-blue-500 mt-0.5"></i>
+                                        <div class="text-slate-700 dark:text-slate-300">Capacité : <strong>${item.max_join_count} joueurs</strong></div>
+                                    </div>
+                                ` : ''}
+                            </div>
+
+                            ${(item.side_events || item.prizes_summary) ? `
+                                <div class="p-3.5 rounded-2xl bg-amber-50/90 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800 space-y-2 text-xs">
+                                    <h3 class="font-black text-amber-950 dark:text-amber-200 uppercase tracking-wider text-[11px]">
+                                        <i class="fa-solid fa-trophy mr-1"></i>Dotations &amp; Side Events
+                                    </h3>
+                                    ${item.side_events ? `<p class="text-slate-800 dark:text-slate-200"><strong>Side Events :</strong> ${escapeHtml(item.side_events)}</p>` : ''}
+                                    ${item.prizes_summary ? `<p class="text-slate-700 dark:text-slate-300"><strong>Dotations :</strong> ${escapeHtml(item.prizes_summary)}</p>` : ''}
+                                </div>
+                            ` : ''}
+                        </div>
+                    `;
+                } else {
+                    const isFavStore = state.favoriteStores.has(item.itemKey);
+                    const safeOrganizerUrl = sanitizeExternalUrl(item.organizer_url, '');
+                    const groupedEvents = groupRecurringStoreEvents(item.events);
+                    const eventsListHtml = groupedEvents.map((grp) => {
+                        const firstEv = grp.occurrences[0];
+                        const isGrpMuted = grp.allPastStart;
+                        const defaultFirstUrl = firstEv.tcg_event_id ? `https://www.bandai-tcg-plus.com/event/${encodeURIComponent(firstEv.tcg_event_id)}` : 'https://www.bandai-tcg-plus.com/';
+                        const tcgPlusUrl = sanitizeExternalUrl(firstEv.registration_url, defaultFirstUrl);
+                        const catBadge =
+                            grp.category === 'release'
+                                ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">Release Event</span>`
+                                : grp.category === 'special'
+                                ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300">Spécial</span>`
+                                : `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300">Store Tournament</span>`;
+
+                        const fullStatusBadge = grp.allFull
+                            ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-orange-100 text-orange-800 dark:bg-orange-950/80 dark:text-orange-300 border border-orange-300/70 dark:border-orange-700/60"><i class="fa-solid fa-user-clock mr-1"></i>Complet / Liste d'attente</span>`
+                            : '';
+
+                        const pastStatusBadge = isGrpMuted
+                            ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300">Heure dépassée</span>`
+                            : '';
+
+                        const datesHtml = grp.occurrences.length > 1
+                            ? `
+                                <div class="space-y-1">
+                                    <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                        ${grp.occurrences.length} dates programmées :
+                                    </div>
+                                    <div class="flex flex-wrap gap-1.5">
+                                        ${grp.occurrences.map((occ) => {
+                                            const defaultOccUrl = occ.tcg_event_id ? `https://www.bandai-tcg-plus.com/event/${encodeURIComponent(occ.tcg_event_id)}` : tcgPlusUrl;
+                                            const occUrl = sanitizeExternalUrl(occ.registration_url, defaultOccUrl);
+                                            const occPastClass = occ.isPastStart
+                                                ? 'opacity-60 bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-300 dark:border-slate-700'
+                                                : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border-slate-300 dark:border-slate-600 hover:border-red-500 hover:text-red-600 dark:hover:text-red-400';
+                                            return `
+                                                <a
+                                                    href="${escapeHtml(occUrl)}"
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border transition-colors ${occPastClass}"
+                                                >
+                                                    <i class="fa-regular fa-calendar ${occ.isPastStart ? 'text-slate-400' : 'text-red-500'} text-[10px]"></i>
+                                                    <span>${escapeHtml(formatDateTimeFr(occ.start_datetime))}</span>
+                                                    ${occ.is_over_max_join_count ? `<span class="ml-0.5 px-1 py-0.5 rounded bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300 text-[9px] font-extrabold">Complet</span>` : ''}
+                                                    ${occ.isPastStart ? `<span class="text-[9px] font-semibold italic">(dépassé)</span>` : ''}
+                                                </a>
+                                            `;
+                                        }).join('')}
+                                    </div>
+                                </div>
+                            `
+                            : `
+                                <div class="flex flex-wrap items-center gap-3 text-[11px] text-slate-600 dark:text-slate-300">
+                                    <span><i class="fa-regular fa-clock ${isGrpMuted ? 'text-slate-400' : 'text-red-500'} mr-1"></i>${escapeHtml(formatDateTimeFr(firstEv.start_datetime))}</span>
+                                    ${grp.max_join_count ? `<span><i class="fa-solid fa-users text-blue-500 mr-1"></i>Max ${Number(grp.max_join_count)} j.</span>` : ''}
+                                </div>
+                            `;
+
+                        return `
+                            <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-2.5 ${isGrpMuted ? 'opacity-65 grayscale-[25%]' : ''}">
+                                <div class="flex items-start justify-between gap-2">
+                                    <div class="space-y-1">
+                                        <div class="flex items-center flex-wrap gap-1.5">
+                                            ${catBadge}
+                                            ${grp.occurrences.length > 1 ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300">${grp.occurrences.length} sessions</span>` : ''}
+                                            ${fullStatusBadge}
+                                            ${pastStatusBadge}
+                                        </div>
+                                        <h4 class="text-xs font-extrabold text-slate-900 dark:text-white leading-snug">${escapeHtml(grp.title)}</h4>
+                                    </div>
+                                    <span class="shrink-0 px-2.5 py-1 rounded-lg text-xs ${grp.feeInfo.isTbd ? 'bg-slate-200/80 dark:bg-slate-700/80 text-slate-600 dark:text-slate-300 italic font-semibold' : 'bg-slate-200 dark:bg-slate-700 text-slate-900 dark:text-white font-extrabold'}">
+                                        ${escapeHtml(grp.feeInfo.text)}
+                                    </span>
+                                </div>
+
+                                ${datesHtml}
+
+                                ${grp.occurrences.length > 1 && grp.max_join_count ? `<div class="text-[11px] text-slate-600 dark:text-slate-300"><i class="fa-solid fa-users text-blue-500 mr-1"></i>Max ${Number(grp.max_join_count)} j.</div>` : ''}
+
+                                ${grp.excerpt ? `<p class="text-[11px] text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 p-2 rounded-xl border border-slate-200/70 dark:border-slate-700">${escapeHtml(grp.excerpt)}</p>` : ''}
+
+                                <a
+                                    href="${escapeHtml(tcgPlusUrl)}"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-extrabold ${isGrpMuted ? 'bg-slate-600 hover:bg-slate-700' : 'bg-red-600 hover:bg-red-700'} text-white shadow-sm transition-all"
+                                >
+                                    <span>${grp.occurrences.length > 1 ? 'Voir sur Bandai TCG+' : 'Ouvrir sur Bandai TCG+'}</span>
+                                    <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
+                                </a>
+                            </div>
+                        `;
+                    }).join('');
+
+                    const storeHeaderParts = data.isRadiusActive
+                        ? [fullCountry, `${item.distKm.toFixed(1)} km`].filter(Boolean)
+                        : [item.city, fullCountry].filter(Boolean);
+                    const storeHeaderBadge = storeHeaderParts.join(' • ') || 'Boutique OTS';
+                    const addressParts = [item.street_address, item.city, item.postcode, fullCountry].filter(Boolean).join(', ');
+
+                    drawer.innerHTML = `
+                        <div class="p-4 bg-slate-900 text-white space-y-3 shrink-0">
+                            <div class="flex items-center justify-between gap-2">
+                                <button id="closeDetailDrawerBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-extrabold">
+                                    <i class="fa-solid fa-arrow-left"></i>
+                                    <span>Retour à la liste</span>
+                                </button>
+                                <div class="flex items-center gap-1.5 min-w-0">
+                                    <button
+                                        id="drawerFavStoreBtn"
+                                        type="button"
+                                        title="${isFavStore ? 'Retirer des favoris' : 'Ajouter aux favoris'}"
+                                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold border transition-all active:scale-95 ${isFavStore ? 'bg-amber-400 text-amber-950 border-amber-300' : 'bg-slate-800 text-slate-300 border-slate-700 hover:text-amber-300 hover:border-amber-400'}"
+                                    >
+                                        <i class="${isFavStore ? 'fa-solid' : 'fa-regular'} fa-star text-[11px]"></i>
+                                        <span>${isFavStore ? 'Favori' : 'Favoris'}</span>
+                                    </button>
+                                    <span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-red-600 text-white truncate max-w-[165px]">
+                                        ${escapeHtml(storeHeaderBadge)}
+                                    </span>
+                                </div>
+                            </div>
+                            <div>
+                                <h2 class="text-base font-black leading-tight">${escapeHtml(item.organizer_name)}</h2>
+                                <p class="text-xs text-slate-300 mt-0.5">
+                                    <i class="fa-solid fa-location-dot text-red-400 mr-1"></i>${escapeHtml(addressParts)}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="p-4 space-y-4 flex-1">
+                            <div class="grid grid-cols-2 gap-2">
+                                <a href="${gmapsUrl}" target="_blank" rel="noopener noreferrer" class="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-extrabold bg-blue-600 hover:bg-blue-700 text-white shadow-sm">
+                                    <i class="fa-solid fa-diamond-turn-right"></i>
+                                    <span>Itinéraire Maps</span>
+                                </a>
+                                ${safeOrganizerUrl ? `
+                                    <a href="${escapeHtml(safeOrganizerUrl)}" target="_blank" rel="noopener noreferrer" class="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-extrabold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-900 dark:text-white">
+                                        <i class="fa-solid fa-globe text-emerald-500"></i>
+                                        <span>Site Boutique</span>
+                                    </a>
+                                ` : `
+                                    <span class="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-400">
+                                        Boutique OTS
+                                    </span>
+                                `}
+                            </div>
+
+                            <div class="space-y-2.5">
+                                <h3 class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                    Tournois (${item.events.length})
+                                </h3>
+                                ${eventsListHtml}
+                            </div>
+                        </div>
+                    `;
+                }
+
+                drawer.classList.remove('hidden');
+                renderMapElements(data);
+
+                document.getElementById('drawerFavStoreBtn')?.addEventListener('click', () => {
+                    toggleFavoriteStore(item.itemKey);
+                });
+
+                document.getElementById('closeDetailDrawerBtn')?.addEventListener('click', () => {
+                    state.selectedItemKey = null;
+                    drawer.classList.add('hidden');
+                    renderMapElements(computeFilteredData());
+                });
+            }
+
+            // =====================================================================
+            // CAMÉRA & ACTIONS UTILISATEUR
+            // =====================================================================
+            function fitCameraToActiveScope(animate) {
+                if (!map) return;
+                setProgrammaticMoveGuard(800);
+                clearCenterPreview();
+                document.getElementById('searchAreaFloatingWrap').classList.add('hidden');
+
+                const opts = { padding: [36, 36], animate: Boolean(animate), duration: 0.65 };
+
+                if (state.mode === 'around' || (state.mode === 'country' && state.useRadiusInCountry)) {
+                    if (radiusCircle) {
+                        map.fitBounds(radiusCircle.getBounds(), opts);
+                    } else {
+                        map.setView([state.origin.lat, state.origin.lng], 9);
+                    }
+                } else if (state.mode === 'country') {
+                    const c = getAvailableCountriesList().find((x) => x.code === state.selectedCountry);
+                    if (c) {
+                        map.flyTo(c.center, c.zoom, { duration: animate ? 0.7 : 0 });
+                    }
+                } else if (state.mode === 'regionals') {
+                    const data = computeFilteredData();
+                    if (data.regionals.length > 0) {
+                        const bounds = L.latLngBounds(data.regionals.map((r) => [r.lat, r.lng]));
+                        map.fitBounds(bounds, { padding: [45, 45], maxZoom: 6 });
+                    } else if (state.selectedRegionContinent === 'EU') {
+                        map.setView([48.5, 9.0], 4);
+                    } else if (state.selectedRegionContinent === 'AS') {
+                        map.setView([25.0, 115.0], 3);
+                    } else if (state.selectedRegionContinent === 'NA') {
+                        map.setView([40.0, -96.0], 3);
+                    } else if (state.selectedRegionContinent === 'OC') {
+                        map.setView([-28.0, 140.0], 4);
+                    } else if (state.selectedRegionContinent === 'LATAM') {
+                        map.setView([-12.0, -68.0], 3);
+                    } else {
+                        map.setView([25, 0], 2);
+                    }
+                }
+            }
+
+            function refreshAll() {
+                const data = computeFilteredData();
+                updateFavoritesFilterBtnUI();
+                updateModeTabsAndSummaryUI(data);
+                renderResultsList(data);
+                renderMapElements(data);
+            }
+
+            function applyRadiusChange(newKm, fitCamera) {
+                const clamped = Math.max(5, Math.min(500, Math.round(Number(newKm) || 60)));
+                state.radiusKm = clamped;
+                refreshAll();
+                if (fitCamera) {
+                    fitCameraToActiveScope(true);
+                }
+                if (state.mode === 'around') {
+                    if (sliderDebounceTimer) clearTimeout(sliderDebounceTimer);
+                    sliderDebounceTimer = setTimeout(() => {
+                        syncDataFromBackend({ fitCamera: false });
+                    }, 350);
+                }
+            }
+
+            function applyOriginChange(lat, lng, label, fitCamera) {
+                state.origin = { lat: Number(lat), lng: Number(lng), label: String(label) };
+                document.getElementById('addressInput').value = state.origin.label;
+                state.selectedItemKey = null;
+                document.getElementById('detailDrawer').classList.add('hidden');
+                refreshAll();
+                if (state.mode === 'around') {
+                    syncDataFromBackend({ fitCamera });
+                } else if (fitCamera) {
+                    fitCameraToActiveScope(true);
+                }
+            }
+
+            function switchMode(newMode) {
+                state.mode = newMode;
+                state.selectedItemKey = null;
+                document.getElementById('detailDrawer').classList.add('hidden');
+                syncDataFromBackend({ fitCamera: true });
+            }
+
+            function updateCategoryChipsUI() {
+                document.querySelectorAll('.cat-chip').forEach((btn) => {
+                    const cat = btn.getAttribute('data-cat');
+                    const isActive = cat === state.categoryFilter;
+                    if (isActive) {
+                        btn.className = 'cat-chip px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-red-600 text-white shadow-sm';
+                    } else if (cat === 'regional') {
+                        btn.className = 'cat-chip px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-300 border border-amber-300/80 dark:border-amber-700/60';
+                    } else {
+                        btn.className = 'cat-chip px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300';
+                    }
+                });
+            }
+
+            function updateDateChipsUI() {
+                document.querySelectorAll('.date-chip').forEach((btn) => {
+                    const df = btn.getAttribute('data-date');
+                    const isActive = df === state.dateFilter;
+                    btn.className = isActive
+                        ? 'date-chip px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-sm'
+                        : 'date-chip px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300';
+                });
+            }
+
+            function updateFavoritesFilterBtnUI() {
+                const btn = document.getElementById('favoritesFilterBtn');
+                const icon = document.getElementById('favoritesFilterIcon');
+                const label = document.getElementById('favoritesFilterLabel');
+                if (!btn || !icon || !label) return;
+
+                const count = state.favoriteStores.size;
+                label.textContent = count > 0 ? `Favoris (${count})` : 'Favoris';
+
+                if (state.onlyFavorites) {
+                    btn.className = 'px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-amber-400 text-amber-950 border border-amber-500 shadow-sm transition-all';
+                    icon.className = 'fa-solid fa-star text-amber-950 mr-1';
+                } else {
+                    btn.className = 'px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-300/80 dark:border-amber-700/60 hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-all';
+                    icon.className = count > 0 ? 'fa-solid fa-star text-amber-500 mr-1' : 'fa-regular fa-star text-amber-500 mr-1';
+                }
+            }
+
+            // =====================================================================
+            // AUTOCOMPLÉTION D'ADRESSE PHOTON (HTTPS SANS CLÉ API)
+            // =====================================================================
+            function setupPhotonAutocomplete() {
+                const inputEl = document.getElementById('addressInput');
+                const boxEl = document.getElementById('photonSuggestions');
+                if (!inputEl || !boxEl) return;
+
+                inputEl.addEventListener('input', () => {
+                    const q = inputEl.value.trim();
+                    if (photonDebounceTimer) clearTimeout(photonDebounceTimer);
+                    if (q.length < 2) {
+                        boxEl.classList.add('hidden');
+                        return;
+                    }
+
+                    photonDebounceTimer = setTimeout(async () => {
+                        try {
+                            if (photonAbortController) photonAbortController.abort();
+                            photonAbortController = new AbortController();
+
+                            const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=5`;
+                            const resp = await fetch(url, { signal: photonAbortController.signal });
+                            if (!resp.ok) return;
+                            const json = await resp.json();
+                            const features = (json && json.features) || [];
+
+                            if (!features.length) {
+                                boxEl.classList.add('hidden');
+                                return;
+                            }
+
+                            boxEl.innerHTML = features.map((f) => {
+                                const p = f.properties || {};
+                                const coords = (f.geometry && f.geometry.coordinates) || [0, 0];
+                                const countryFull = p.countrycode ? getCountryDisplayName(String(p.countrycode).toUpperCase()) : '';
+                                const parts = [p.name, p.city || p.state, countryFull].filter(Boolean);
+                                const label = parts.join(', ');
+                                return `
+                                    <button
+                                        type="button"
+                                        data-lat="${coords[1]}"
+                                        data-lng="${coords[0]}"
+                                        data-label="${escapeHtml(label)}"
+                                        class="photon-item w-full text-left px-3.5 py-2.5 text-xs hover:bg-blue-50 dark:hover:bg-slate-800 flex items-center gap-2 transition-colors"
+                                    >
+                                        <i class="fa-solid fa-location-dot text-blue-600 shrink-0"></i>
+                                        <span class="font-semibold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(label)}</span>
+                                    </button>
+                                `;
+                            }).join('');
+
+                            boxEl.classList.remove('hidden');
+
+                            boxEl.querySelectorAll('.photon-item').forEach((itemBtn) => {
+                                itemBtn.addEventListener('click', () => {
+                                    const lat = parseFloat(itemBtn.getAttribute('data-lat'));
+                                    const lng = parseFloat(itemBtn.getAttribute('data-lng'));
+                                    const label = itemBtn.getAttribute('data-label');
+                                    boxEl.classList.add('hidden');
+                                    applyOriginChange(lat, lng, label, true);
+                                    showToast(`Centre défini sur ${label}`);
+                                });
+                            });
+                        } catch (_) {}
+                    }, 260);
+                });
+
+                document.addEventListener('click', (e) => {
+                    if (!boxEl.contains(e.target) && e.target !== inputEl) {
+                        boxEl.classList.add('hidden');
+                    }
+                });
+            }
+
+            // =====================================================================
+            // CONNEXION DES ÉVÉNEMENTS D'INTERFACE
+            // =====================================================================
+            function bindEvents() {
+                const onClick = (id, handler) => {
+                    const el = document.getElementById(id);
+                    if (el) el.addEventListener('click', handler);
+                };
+
+                onClick('tabModeAround', () => switchMode('around'));
+                onClick('tabModeCountry', () => switchMode('country'));
+                onClick('tabModeRegionals', () => switchMode('regionals'));
+                onClick('floatingRegionalsBtn', () => switchMode('regionals'));
+
+                onClick('clearAddressBtn', () => {
+                    const inp = document.getElementById('addressInput');
+                    if (!inp) return;
+                    inp.value = '';
+                    inp.focus();
+                });
+
+                onClick('gpsLocateBtn', () => {
+                    if (!navigator.geolocation) {
+                        showToast('La géolocalisation GPS est indisponible sur ce navigateur.');
+                        return;
+                    }
+                    showToast('Recherche de ta position GPS...');
+                    navigator.geolocation.getCurrentPosition(
+                        (pos) => {
+                            applyOriginChange(
+                                pos.coords.latitude,
+                                pos.coords.longitude,
+                                `Ma position GPS (${pos.coords.latitude.toFixed(3)}, ${pos.coords.longitude.toFixed(3)})`,
+                                true
+                            );
+                            showToast('Position GPS activée !');
+                        },
+                        () => {
+                            showToast("Accès GPS refusé — tape une ville ou un code postal.");
+                        },
+                        { enableHighAccuracy: true, timeout: 8000 }
+                    );
+                });
+
+                const bindRangePair = (sliderEl, numberEl) => {
+                    if (!sliderEl || !numberEl) return;
+
+                    sliderEl.addEventListener('input', (e) => {
+                        const km = parseInt(e.target.value, 10);
+                        numberEl.value = km;
+                        applyRadiusChange(km, false);
+                    });
+
+                    sliderEl.addEventListener('change', (e) => {
+                        const km = parseInt(e.target.value, 10);
+                        applyRadiusChange(km, true);
+                    });
+
+                    numberEl.addEventListener('input', (e) => {
+                        const val = parseInt(e.target.value, 10);
+                        if (!Number.isNaN(val) && val >= 5 && val <= 500) {
+                            applyRadiusChange(val, false);
+                        }
+                    });
+
+                    const commitNumber = () => {
+                        const clamped = Math.max(5, Math.min(500, parseInt(numberEl.value, 10) || 60));
+                        numberEl.value = clamped;
+                        applyRadiusChange(clamped, true);
+                    };
+                    numberEl.addEventListener('change', commitNumber);
+                    numberEl.addEventListener('keydown', (e) => {
+                        if (e.key === 'Enter') {
+                            e.preventDefault();
+                            numberEl.blur();
+                            commitNumber();
+                        }
+                    });
+                };
+
+                bindRangePair(
+                    document.getElementById('aroundRangeSlider'),
+                    document.getElementById('aroundRadiusNumber')
+                );
+                bindRangePair(
+                    document.getElementById('countryRangeSlider'),
+                    document.getElementById('countryRadiusNumber')
+                );
+
+                document.querySelectorAll('.quick-km-tick').forEach((btn) => {
+                    btn.addEventListener('click', () => {
+                        applyRadiusChange(parseInt(btn.getAttribute('data-km'), 10), true);
+                    });
+                });
+
+                const countrySelectEl = document.getElementById('countrySelect');
+                if (countrySelectEl) {
+                    countrySelectEl.addEventListener('change', (e) => {
+                        state.selectedCountry = e.target.value;
+                        state.selectedItemKey = null;
+                        const drawer = document.getElementById('detailDrawer');
+                        if (drawer) drawer.classList.add('hidden');
+                        syncDataFromBackend({ fitCamera: true });
+                    });
+                }
+
+                const countryRadiusCb = document.getElementById('countryRadiusCheckbox');
+                if (countryRadiusCb) {
+                    countryRadiusCb.addEventListener('change', (e) => {
+                        state.useRadiusInCountry = e.target.checked;
+                        refreshAll();
+                        fitCameraToActiveScope(true);
+                    });
+                }
+
+                onClick('changeCountryOriginBtn', () => {
+                    switchMode('around');
+                    const addr = document.getElementById('addressInput');
+                    if (addr) addr.focus();
+                });
+
+                document.querySelectorAll('.region-chip').forEach((btn) => {
+                    btn.addEventListener('click', () => {
+                        state.selectedRegionContinent = btn.getAttribute('data-region');
+                        document.querySelectorAll('.region-chip').forEach((b) => {
+                            b.className = b === btn
+                                ? 'region-chip px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-amber-500 text-amber-950 shadow-sm'
+                                : 'region-chip px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white/90 dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-amber-300/70 dark:border-slate-700';
+                        });
+                        refreshAll();
+                        fitCameraToActiveScope(true);
+                    });
+                });
+
+                const textFilterInput = document.getElementById('textFilterInput');
+                const clearTextBtn = document.getElementById('clearTextFilterBtn');
+
+                if (textFilterInput) {
+                    textFilterInput.addEventListener('input', () => {
+                        state.textQuery = textFilterInput.value;
+                        if (clearTextBtn) clearTextBtn.classList.toggle('hidden', !state.textQuery);
+                        refreshAll();
+                    });
+                }
+
+                if (clearTextBtn) {
+                    clearTextBtn.addEventListener('click', () => {
+                        state.textQuery = '';
+                        if (textFilterInput) textFilterInput.value = '';
+                        clearTextBtn.classList.add('hidden');
+                        refreshAll();
+                    });
+                }
+
+                document.querySelectorAll('.cat-chip').forEach((btn) => {
+                    btn.addEventListener('click', () => {
+                        state.categoryFilter = btn.getAttribute('data-cat');
+                        if (state.categoryFilter === 'regional' && state.onlyFavorites) {
+                            state.onlyFavorites = false;
+                            updateFavoritesFilterBtnUI();
+                        }
+                        updateCategoryChipsUI();
+                        refreshAll();
+                    });
+                });
+
+                onClick('favoritesFilterBtn', () => {
+                    state.onlyFavorites = !state.onlyFavorites;
+                    if (state.onlyFavorites && state.categoryFilter === 'regional') {
+                        state.categoryFilter = 'all';
+                        updateCategoryChipsUI();
+                    }
+                    if (state.onlyFavorites && state.mode === 'regionals') {
+                        state.mode = 'around';
+                        syncDataFromBackend({ fitCamera: true });
+                        return;
+                    }
+                    updateFavoritesFilterBtnUI();
+                    refreshAll();
+                });
+
+                document.querySelectorAll('.date-chip').forEach((btn) => {
+                    btn.addEventListener('click', () => {
+                        state.dateFilter = btn.getAttribute('data-date') || 'all';
+                        updateDateChipsUI();
+                        refreshAll();
+                    });
+                });
+
+                onClick('recenterCameraBtn', () => {
+                    fitCameraToActiveScope(true);
+                });
+
+                onClick('searchThisAreaBtn', () => {
+                    if (!map) return;
+                    const center = map.getCenter();
+                    const bounds = map.getBounds();
+                    const northKm = haversineKm(center.lat, center.lng, bounds.getNorth(), center.lng);
+                    const computedRadius = Math.max(5, Math.min(500, Math.round(northKm)));
+
+                    state.mode = 'around';
+                    state.radiusKm = computedRadius;
+                    state.origin = {
+                        lat: center.lat,
+                        lng: center.lng,
+                        label: `Zone carte (${center.lat.toFixed(2)}, ${center.lng.toFixed(2)})`
+                    };
+                    const addrInp = document.getElementById('addressInput');
+                    if (addrInp) addrInp.value = state.origin.label;
+                    clearCenterPreview();
+                    const floatingWrap = document.getElementById('searchAreaFloatingWrap');
+                    if (floatingWrap) floatingWrap.classList.add('hidden');
+                    state.selectedItemKey = null;
+                    const drawer = document.getElementById('detailDrawer');
+                    if (drawer) drawer.classList.add('hidden');
+
+                    syncDataFromBackend({ fitCamera: false });
+                    showToast(`Recherche lancée dans un rayon de ${computedRadius} km !`);
+                });
+
+                document.querySelectorAll('.basemap-btn').forEach((btn) => {
+                    btn.addEventListener('click', () => {
+                        state.basemapKey = btn.getAttribute('data-basemap');
+                        if (state.darkMode) {
+                            state.darkMode = false;
+                            document.documentElement.classList.remove('dark');
+                        }
+                        applyBasemapLayers();
+                    });
+                });
+
+                onClick('darkModeToggleBtn', () => {
+                    state.darkMode = !state.darkMode;
+                    document.documentElement.classList.toggle('dark', state.darkMode);
+                    applyBasemapLayers();
+                    renderMapElements(computeFilteredData());
+                });
+
+                onClick('zoomInBtn', () => {
+                    if (map) map.zoomIn();
+                });
+                onClick('zoomOutBtn', () => {
+                    if (map) map.zoomOut();
+                });
+
+                const sidebar = document.getElementById('sidebarPanel');
+                const desktopToggleBtn = document.getElementById('toggleSidebarDesktopBtn');
+                const toggleIcon = document.getElementById('toggleSidebarIcon');
+
+                if (desktopToggleBtn && sidebar) {
+                    desktopToggleBtn.addEventListener('click', () => {
+                        state.sidebarCollapsed = !state.sidebarCollapsed;
+                        if (state.sidebarCollapsed) {
+                            sidebar.classList.add('sm:hidden');
+                            desktopToggleBtn.style.left = '0px';
+                            if (toggleIcon) toggleIcon.className = 'fa-solid fa-chevron-right text-xs';
+                        } else {
+                            sidebar.classList.remove('sm:hidden');
+                            desktopToggleBtn.style.left = '';
+                            if (toggleIcon) toggleIcon.className = 'fa-solid fa-chevron-left text-xs';
+                        }
+                        setTimeout(() => {
+                            if (map) map.invalidateSize();
+                        }, 320);
+                    });
+                }
+
+                onClick('collapseSidebarMobileBtn', () => {
+                    if (sidebar) sidebar.classList.add('hidden');
+                    const openMob = document.getElementById('openSidebarMobileBtn');
+                    if (openMob) openMob.classList.remove('hidden');
+                    setTimeout(() => {
+                        if (map) map.invalidateSize();
+                    }, 150);
+                });
+
+                onClick('openSidebarMobileBtn', () => {
+                    if (sidebar) sidebar.classList.remove('hidden');
+                    const openMob = document.getElementById('openSidebarMobileBtn');
+                    if (openMob) openMob.classList.add('hidden');
+                    setTimeout(() => {
+                        if (map) map.invalidateSize();
+                    }, 150);
+                });
+
+                window.addEventListener('resize', () => {
+                    if (map) map.invalidateSize();
+                });
+            }
+
+            // Initialisation directe sur Supabase au chargement
+            async function bootApplication() {
+                loadFavoriteStores();
+                updateDbBadgeUI();
+                await syncDataFromBackend({ fitCamera: false, forceCountry: true });
+                fitCameraToActiveScope(false);
+            }
+
+            window.addEventListener('load', () => {
+                let retries = 0;
+                const startApp = () => {
+                    if (typeof window.L === 'undefined' || typeof window.L.markerClusterGroup !== 'function') {
+                        if (retries++ < 40) {
+                            setTimeout(startApp, 150);
+                        } else {
+                            showToast('Impossible de charger les librairies de la carte.');
+                        }
+                        return;
+                    }
+                    initMap();
+                    setupPhotonAutocomplete();
+                    bindEvents();
+                    bootApplication();
+                };
+
+                if (!window.L) {
+                    const fallbackLeaflet = document.createElement('script');
+                    fallbackLeaflet.src = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';
+                    fallbackLeaflet.crossOrigin = 'anonymous';
+                    fallbackLeaflet.onload = () => {
+                        const fallbackCluster = document.createElement('script');
+                        fallbackCluster.src = 'https://cdn.jsdelivr.net/npm/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js';
+                        fallbackCluster.crossOrigin = 'anonymous';
+                        fallbackCluster.onload = startApp;
+                        fallbackCluster.onerror = startApp;
+                        document.head.appendChild(fallbackCluster);
+                    };
+                    fallbackLeaflet.onerror = startApp;
+                    document.head.appendChild(fallbackLeaflet);
+                }
+
+                startApp();
+            });
+        })();
+    </script>
+</body>
+</html>
