@@ -1550,64 +1550,44 @@
             }
 
             async function fetchActiveCountriesFromSupabase() {
-                const cutoffIso = new Date(Math.min(Date.now() - PAST_GRACE_MS, getStartOfTodayMs())).toISOString();
-                const pageSize = 1000;
-                let from = 0;
-                let anyPageOk = false;
-                const coordsByCountry = new Map();
-
-                while (true) {
-                    const to = from + pageSize - 1;
-                    const params = new URLSearchParams({
-                        select: 'country_code,lat,lng,start_datetime,end_datetime',
-                        start_datetime: `gte.${cutoffIso}`,
-                        order: 'country_code.asc'
-                    });
-                    const url = `${state.supabaseUrl}/rest/v1/v_upcoming_events?${params.toString()}`;
+                try {
+                    const url = `${state.supabaseUrl}/rest/v1/rpc/get_active_countries`;
                     const res = await fetch(url, {
-                        headers: {
-                            ...getSupabaseHeaders(),
-                            Range: `${from}-${to}`
-                        }
+                        method: 'POST',
+                        headers: getSupabaseHeaders(),
+                        body: '{}'
                     });
-                    if (!res.ok) break;
-                    anyPageOk = true;
+                    if (!res.ok) return [];
                     const rows = await res.json();
-                    if (!Array.isArray(rows) || rows.length === 0) break;
+                    if (!Array.isArray(rows)) return [];
 
-                    rows.forEach((r) => {
-                        if (!isEventRetainedInMemory(r)) return;
-                        const cc = String(r.country_code || '').toUpperCase().trim();
-                        if (!cc || cc === 'XX') return;
-                        if (!coordsByCountry.has(cc)) coordsByCountry.set(cc, []);
-                        const lat = Number(r.lat);
-                        const lng = Number(r.lng);
-                        if (Number.isFinite(lat) && Number.isFinite(lng)) {
-                            coordsByCountry.get(cc).push([lat, lng]);
-                        }
-                    });
+                    const discovered = rows.map((r) => {
+                        const code = String(r.country_code || '').toUpperCase().trim();
+                        const span = Math.max(
+                            Number(r.max_lat) - Number(r.min_lat),
+                            Number(r.max_lng) - Number(r.min_lng)
+                        );
+                        let zoom = 6;
+                        if (span > 25) zoom = 4;
+                        else if (span > 10) zoom = 5;
+                        else if (span > 4) zoom = 6;
+                        else if (span > 1.5) zoom = 7;
+                        else zoom = 8;
 
-                    if (rows.length < pageSize) break;
-                    from += pageSize;
-                    if (from >= 25000) break;
-                }
+                        return {
+                            code,
+                            name: getCountryDisplayName(code),
+                            center: [Number(r.avg_lat) || 20, Number(r.avg_lng) || 0],
+                            zoom
+                        };
+                    }).filter((c) => c.code);
 
-                const discovered = [];
-                coordsByCountry.forEach((coords, code) => {
-                    const geo = estimateCountryCenterAndZoom(coords);
-                    discovered.push({
-                        code,
-                        name: getCountryDisplayName(code),
-                        center: geo.center,
-                        zoom: geo.zoom
-                    });
-                });
-
-                state.discoveredCountries = discovered;
-                if (anyPageOk) {
+                    state.discoveredCountries = discovered;
                     state.hasLoadedActiveCountries = true;
+                    return discovered;
+                } catch (_) {
+                    return [];
                 }
-                return discovered;
             }
 
             async function syncDataFromBackend(options = {}) {
