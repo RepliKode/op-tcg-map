@@ -705,29 +705,58 @@
         <main class="relative flex-1 h-full overflow-hidden">
             <div id="map"></div>
 
-            <!-- Bouton mobile pour rouvrir la liste quand le panneau est replié -->
+                        <!-- Bouton mobile pour rouvrir la liste quand le panneau est replié -->
             <button
                 id="openSidebarMobileBtn"
                 type="button"
-                class="hidden sm:hidden absolute top-3 left-3 z-20 inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/95 dark:bg-slate-900/95 text-slate-900 dark:text-white text-xs font-extrabold shadow-lg border border-slate-200 dark:border-slate-700"
+                class="hidden sm:hidden absolute top-3.5 left-3.5 z-20 h-[39px] whitespace-nowrap inline-flex items-center gap-2 px-3.5 rounded-xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md text-slate-900 dark:text-white text-[13px] font-extrabold shadow-lg border border-slate-200 dark:border-slate-700 active:scale-95 transition-all"
             >
-                <i class="fa-solid fa-list-ul text-red-600"></i>
-                <span>Liste &amp; Filtres</span>
+                <i class="fa-solid fa-list-ul text-red-600 text-[13px]"></i>
+                <span>Liste & Filtres</span>
             </button>
 
-            <!-- BOUTON FLOTTANT "Rechercher dans cette zone" (Bas sur mobile, Haut sur PC) -->
+            <!-- BARRE FLOTTANTE "Taille du rayon" SUR LA CARTE (Mobile uniquement) -->
             <div
-                id="searchAreaFloatingWrap"
-                class="hidden absolute bottom-6 md:bottom-auto md:top-3.5 left-1/2 -translate-x-1/2 z-20"
+                id="mobileMapRadiusWrap"
+                class="sm:hidden absolute bottom-[68px] left-3.5 right-[68px] z-20 px-3 py-2 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-xl border border-slate-200 dark:border-slate-700 space-y-1.5"
             >
-                <button
-                    id="searchThisAreaBtn"
-                    type="button"
-                    class="whitespace-nowrap inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-extrabold bg-white hover:bg-blue-50 dark:bg-slate-900 dark:hover:bg-slate-800 text-blue-700 dark:text-blue-300 shadow-xl border border-blue-300 dark:border-blue-700 transition-all active:scale-95"
-                >
-                    <i class="fa-solid fa-arrows-rotate"></i>
-                    <span>Rechercher dans cette zone</span>
-                </button>
+                <div class="flex items-center justify-between gap-2">
+                    <label for="mobileMapRangeSlider" class="text-[11px] font-extrabold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                        <i class="fa-solid fa-bullseye text-blue-600 dark:text-blue-400"></i>
+                        <span>Taille du rayon :</span>
+                    </label>
+                    <div class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-blue-300 dark:border-blue-700">
+                        <input
+                            id="mobileMapRadiusNumber"
+                            type="number"
+                            min="5"
+                            max="500"
+                            step="1"
+                            value="60"
+                            aria-label="Rayon mobile en kilomètres"
+                            class="w-10 text-right text-xs font-extrabold text-blue-700 dark:text-blue-300 bg-transparent focus:outline-none"
+                        />
+                        <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400">km</span>
+                    </div>
+                </div>
+
+                <input
+                    id="mobileMapRangeSlider"
+                    type="range"
+                    min="5"
+                    max="500"
+                    step="1"
+                    value="60"
+                    class="op-range-slider block"
+                />
+
+                <div class="flex items-center justify-between text-[10px] font-semibold text-slate-400 dark:text-slate-500 px-0.5">
+                    <button type="button" data-km="5" class="quick-km-tick hover:text-blue-600">5 km</button>
+                    <button type="button" data-km="125" class="quick-km-tick hover:text-blue-600">125 km</button>
+                    <button type="button" data-km="250" class="quick-km-tick hover:text-blue-600">250 km</button>
+                    <button type="button" data-km="375" class="quick-km-tick hover:text-blue-600">375 km</button>
+                    <button type="button" data-km="500" class="quick-km-tick hover:text-blue-600">500 km</button>
+                </div>
             </div>
 
             <!-- Sélecteur de fonds de carte Esri ArcGIS + Mode Sombre (Haut Droite) -->
@@ -751,6 +780,21 @@
                     class="w-9 h-9 rounded-xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-amber-400 flex items-center justify-center hover:scale-105 transition-all"
                 >
                     <i id="darkModeIcon" class="fa-solid fa-moon text-sm"></i>
+                </button>
+            </div>
+
+            <!-- BOUTON FLOTTANT "Rechercher dans cette zone" (Bas sur mobile, Haut sur PC) -->
+            <div
+                id="searchAreaFloatingWrap"
+                class="hidden absolute bottom-6 md:bottom-auto md:top-3.5 left-1/2 -translate-x-1/2 z-20"
+            >
+                <button
+                    id="searchThisAreaBtn"
+                    type="button"
+                    class="whitespace-nowrap inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-extrabold bg-white hover:bg-blue-50 dark:bg-slate-900 dark:hover:bg-slate-800 text-blue-700 dark:text-blue-300 shadow-xl border border-blue-300 dark:border-blue-700 transition-all active:scale-95"
+                >
+                    <i class="fa-solid fa-arrows-rotate"></i>
+                    <span>Rechercher dans cette zone</span>
                 </button>
             </div>
 
@@ -2104,22 +2148,21 @@
                 const km = Math.max(5, Math.min(500, Math.round(state.radiusKm)));
                 const pct = (((km - 5) / (500 - 5)) * 100).toFixed(2) + '%';
 
-                const s1 = document.getElementById('aroundRangeSlider');
-                const n1 = document.getElementById('aroundRadiusNumber');
-                const s2 = document.getElementById('countryRangeSlider');
-                const n2 = document.getElementById('countryRadiusNumber');
+                const pairs = [
+                    ['aroundRangeSlider', 'aroundRadiusNumber'],
+                    ['countryRangeSlider', 'countryRadiusNumber'],
+                    ['mobileMapRangeSlider', 'mobileMapRadiusNumber']
+                ];
 
-                if (s1) {
-                    s1.value = km;
-                    s1.style.setProperty('--slider-pct', pct);
-                }
-                if (n1 && document.activeElement !== n1) n1.value = km;
-
-                if (s2) {
-                    s2.value = km;
-                    s2.style.setProperty('--slider-pct', pct);
-                }
-                if (n2 && document.activeElement !== n2) n2.value = km;
+                pairs.forEach(([sliderId, numId]) => {
+                    const s = document.getElementById(sliderId);
+                    const n = document.getElementById(numId);
+                    if (s) {
+                        s.value = km;
+                        s.style.setProperty('--slider-pct', pct);
+                    }
+                    if (n && document.activeElement !== n) n.value = km;
+                });
             }
 
             function renderCountryDropdown() {
@@ -2163,6 +2206,7 @@
                 document.getElementById('countryOriginLabel').textContent = `Centre : ${state.origin.label}`;
 
                 syncSliderControlsUI();
+                document.getElementById('mobileMapRadiusWrap')?.classList.toggle('hidden', !data.isRadiusActive);
                 renderCountryDropdown();
 
                 const summaryEl = document.getElementById('resultsSummaryText');
@@ -2759,7 +2803,7 @@
                 const clamped = Math.max(5, Math.min(500, Math.round(Number(newKm) || 60)));
                 state.radiusKm = clamped;
                 refreshAll();
-                if (fitCamera) {
+                if (fitCamera && !centerPreviewPin) {
                     fitCameraToActiveScope(true);
                 }
                 if (state.mode === 'around') {
@@ -2995,6 +3039,10 @@
                     document.getElementById('countryRangeSlider'),
                     document.getElementById('countryRadiusNumber')
                 );
+                bindRangePair(
+                    document.getElementById('mobileMapRangeSlider'),
+                    document.getElementById('mobileMapRadiusNumber')
+                );
 
                 document.querySelectorAll('.quick-km-tick').forEach((btn) => {
                     btn.addEventListener('click', () => {
@@ -3096,19 +3144,18 @@
                     });
                 });
 
-                onClick('recenterCameraBtn', () => {
-                    fitCameraToActiveScope(true);
-                });
-
                 onClick('searchThisAreaBtn', () => {
                     if (!map) return;
                     const center = map.getCenter();
                     const bounds = map.getBounds();
                     const northKm = haversineKm(center.lat, center.lng, bounds.getNorth(), center.lng);
-                    const computedRadius = Math.max(5, Math.min(500, Math.round(northKm)));
+                    const isMobileView = window.innerWidth < 640;
+                    const chosenRadius = isMobileView
+                        ? state.radiusKm
+                        : Math.max(5, Math.min(500, Math.round(northKm)));
 
                     state.mode = 'around';
-                    state.radiusKm = computedRadius;
+                    state.radiusKm = chosenRadius;
                     state.origin = {
                         lat: center.lat,
                         lng: center.lng,
@@ -3123,8 +3170,8 @@
                     const drawer = document.getElementById('detailDrawer');
                     if (drawer) drawer.classList.add('hidden');
 
-                    syncDataFromBackend({ fitCamera: false });
-                    showToast(`Recherche lancée dans un rayon de ${computedRadius} km !`);
+                    syncDataFromBackend({ fitCamera: isMobileView });
+                    showToast(`Recherche lancée dans un rayon de ${chosenRadius} km !`);
                 });
 
                 document.querySelectorAll('.basemap-btn').forEach((btn) => {
