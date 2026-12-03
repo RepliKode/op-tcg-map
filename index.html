@@ -3144,7 +3144,9 @@
                     });
                 });
 
-                onClick('recenterCameraBtn', () => { fitCameraToActiveScope(true); });
+                onClick('recenterCameraBtn', () => {
+                    fitCameraToActiveScope(true);
+                });
                 onClick('searchThisAreaBtn', () => {
                     if (!map) return;
                     const center = map.getCenter();
